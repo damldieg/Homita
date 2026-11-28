@@ -237,7 +237,8 @@ Además: inicia sesión en la app (dashboard o iOS) y comprueba que sigue entran
 
 1. claude.ai → **Ajustes → Conectores → Añadir conector personalizado**; URL: `<URL>/functions/v1/mcp`.
 2. Claude abre la página de consentimiento (`https://<USUARIO>.github.io/Homita/oauth/consent/?authorization_id=…`):
-   inicia sesión con tu cuenta de Homita, comprueba que el host de `redirect_uri` es de Claude y aprueba.
+   inicia sesión con tu cuenta de Homita, comprueba que el host de `redirect_uri` es de Claude y aprueba o deniega. La página no elige hogar: el MCP usa el
+   hogar predeterminado (o el único) y pide elegir si hay varios sin predeterminado.
 3. En una conversación nueva con el conector activo: «¿qué hogares tengo?» (`ver_hogares`), «¿qué hay en el menú de esta
    semana?» (`leer_semana`). Lecturas primero; las herramientas de escritura piden aprobación en el cliente. No
    hagas escrituras de prueba sobre el hogar real.
