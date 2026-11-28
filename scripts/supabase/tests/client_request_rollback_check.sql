@@ -40,7 +40,7 @@ begin
     -- 0045 (menus-compra) y 0048 (kito-menus), aplicadas encima en esta pasada, usan p_client_request_id en sus RPC
     if exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
                 and 'p_client_request_id' = any(proargnames)
-                and proname not in ('create_shopping_item', 'sync_meal_shopping', 'upsert_meal_plan_items', 'create_recipe')) then
+                and proname not in ('create_shopping_item', 'sync_meal_shopping', 'upsert_meal_plan_items', 'create_recipe', 'set_shopping_item_state')) then
         return 'RB1 queda una función con p_client_request_id';
     end if;
     if exists (select 1 from pg_proc p where p.oid in ('create_task(bigint,text,jsonb)'::regprocedure,

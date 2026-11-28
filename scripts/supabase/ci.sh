@@ -479,6 +479,8 @@ expected="$(sed -n 's/^EXPECTED_CASES = \([0-9]*\).*/\1/p' "$HERE/scripts/supaba
 [ -n "$expected" ] || FAILED+=("cross_tenant_check.py (sin EXPECTED_CASES)")
 expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos ok"
 
+# 0055 (compra de pantalla) depende de 0050: se revierte antes que su rollback y se reaplica tras su reaplicación final.
+run "SQL 0055 rollback (LIFO antes de 0050)" sql-rb0055-b sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
 # 0050 (marcar-hecho) es la más nueva: su rollback va ANTES de las de 0039..0035, que redefinen complete_task, y su
 # reaplicación va al final (orden LIFO). Mientras está revertida, complete_task es la de 0039.
 run "SQL marcar_hecho (rollback_0050, LIFO antes de 0039)" sql-rb0050 sql "$HERE/scripts/supabase/rollback/rollback_0050_marcar_hecho.sql"
@@ -843,6 +845,7 @@ fi
 # Reaplicación de 0050 (la más nueva) tras todas las ida y vueltas de migraciones anteriores.
 run "SQL 0050 reaplicada (final)" sql-ra0050 sql "$HERE/supabase/migrations/0050_marcar_hecho.sql"
 run "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check sql "$HERE/scripts/supabase/tests/marcar_hecho_check.sql"
+run "SQL 0055 reaplicada (final, tras 0050)" sql-ra0055-final sql "$HERE/supabase/migrations/0055_compra_pantalla.sql"
 expect_log "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check 'ok MH-clean'
 
 if [ "${#FAILED[@]}" -gt 0 ]; then

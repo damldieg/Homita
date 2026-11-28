@@ -686,7 +686,7 @@ begin
         raise exception 'shopping SH10: RLS o privilegios de shopping_item incorrectos';
     end if;
     foreach f in array array['preview_meal_shopping(bigint)', 'sync_meal_shopping(bigint,uuid)', 'list_shopping()',
-        'create_shopping_item(text,numeric,text,text,bigint,uuid)', 'set_shopping_item_state(bigint,text)',
+        'create_shopping_item(text,numeric,text,text,bigint,uuid)', case when to_regprocedure('public.set_shopping_item_state(bigint,text,uuid)') is null then 'set_shopping_item_state(bigint,text)' else 'set_shopping_item_state(bigint,text,uuid)' end,
         'update_shopping_item_qty(bigint,numeric,text)', 'delete_shopping_item(bigint)', 'clear_checked_shopping()'] loop
         if not has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
             raise exception 'shopping SH10: grants de %', f;
