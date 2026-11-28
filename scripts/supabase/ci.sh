@@ -268,6 +268,9 @@ run "SQL kito_menus_check" sql-kito-menus sql "$HERE/scripts/supabase/tests/kito
 mk_pat=(); for i in $(seq 1 7); do mk_pat+=("ok MK$i([^0-9a-z]|\$)"); done
 expect_log "SQL kito_menus_check" sql-kito-menus "${mk_pat[@]}"
 
+# 0055 (dashboard-menu-compra, fase B): la pantalla marca la compra (menu.shopping.check). Es la más nueva: su rollback
+# va antes del de 0053 (LIFO). Los checks de la compra de pantalla corren con 0055 aplicada.
+run "SQL 0055 rollback (LIFO antes de 0053)" sql-rb0055 sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
 # 0053 (dashboard-pantallas-canal): fn_display_list expone canal y versión. Es la más nueva: su rollback va antes del de
 # 0051 y del de 0049 (LIFO) y no se reaplica hasta después de 0051, porque fn_display_list usa esas columnas.
 run "SQL 0053 rollback (LIFO antes de 0051 y 0049)" sql-rb0053 sql "$HERE/scripts/supabase/rollback/rollback_0053_pantallas_canal_version.sql"
@@ -305,6 +308,9 @@ run "SQL 0051 reaplicada (tras 0049)" sql-ra0051-tras0049 sql "$HERE/supabase/mi
 run "SQL actualizacion_remota_check (tras 0049)" sql-ra0051-tras0049-check sql "$HERE/scripts/supabase/tests/actualizacion_remota_check.sql"
 expect_log "SQL actualizacion_remota_check (tras 0049)" sql-ra0051-tras0049-check 'ok U-clean'
 run "SQL 0053 reaplicada (tras 0051)" sql-ra0053-tras0051 sql "$HERE/supabase/migrations/0053_pantallas_canal_version.sql"
+run "SQL 0055 reaplicada (tras 0053)" sql-ra0055 sql "$HERE/supabase/migrations/0055_compra_pantalla.sql"
+run "SQL shopping_check (0055)" sql-shopping-check sql "$HERE/scripts/supabase/tests/shopping_check_check.sql"
+expect_log "SQL shopping_check (0055)" sql-shopping-check 'ok S1([^0-9]|$)' 'ok S4([^0-9]|$)' 'ok S6([^0-9]|$)' 'ok S7([^0-9]|$)' 'ok S10([^0-9]|$)' 'ok S-clean'
 run "SQL pantallas_canal_version_check" sql-pantallas-canal sql "$HERE/scripts/supabase/tests/pantallas_canal_version_check.sql"
 expect_log "SQL pantallas_canal_version_check" sql-pantallas-canal 'ok F1([^0-9]|$)' 'ok F2([^0-9]|$)' 'ok F3([^0-9]|$)' 'ok F-clean'
 
@@ -473,6 +479,8 @@ expected="$(sed -n 's/^EXPECTED_CASES = \([0-9]*\).*/\1/p' "$HERE/scripts/supaba
 [ -n "$expected" ] || FAILED+=("cross_tenant_check.py (sin EXPECTED_CASES)")
 expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos ok"
 
+# 0055 (compra de pantalla) depende de 0050: se revierte antes que su rollback y se reaplica tras su reaplicación final.
+run "SQL 0055 rollback (LIFO antes de 0050)" sql-rb0055-b sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
 # 0050 (marcar-hecho) es la más nueva: su rollback va ANTES de las de 0039..0035, que redefinen complete_task, y su
 # reaplicación va al final (orden LIFO). Mientras está revertida, complete_task es la de 0039.
 run "SQL marcar_hecho (rollback_0050, LIFO antes de 0039)" sql-rb0050 sql "$HERE/scripts/supabase/rollback/rollback_0050_marcar_hecho.sql"
@@ -837,6 +845,7 @@ fi
 # Reaplicación de 0050 (la más nueva) tras todas las ida y vueltas de migraciones anteriores.
 run "SQL 0050 reaplicada (final)" sql-ra0050 sql "$HERE/supabase/migrations/0050_marcar_hecho.sql"
 run "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check sql "$HERE/scripts/supabase/tests/marcar_hecho_check.sql"
+run "SQL 0055 reaplicada (final, tras 0050)" sql-ra0055-final sql "$HERE/supabase/migrations/0055_compra_pantalla.sql"
 expect_log "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check 'ok MH-clean'
 
 if [ "${#FAILED[@]}" -gt 0 ]; then
