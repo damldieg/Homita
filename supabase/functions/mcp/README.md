@@ -54,6 +54,8 @@ muestra el host de `redirect_uri`.
 - Todas menos `ver_hogares` aceptan `hogar` (id de `ver_hogares`). Sin él: el hogar predeterminado (`GET /home`,
   `is_default`); sin marca pero con uno solo, ese; con varios sin predeterminado, error que pide `hogar`. Un hogar
   del que no se es miembro da un error claro y no se llama a ningún caso de uso.
+- El consentimiento (página de Pages) solo muestra el login y aprueba o deniega: no elige hogar ni llama a `api`. El MCP usa
+  el hogar predeterminado (o el único) y pide `hogar` si hay varios sin predeterminado.
 - `timezone` opcional (IANA, por defecto `Europe/Madrid`); fechas ISO con desfase local.
 - Rutas: `home`, `meal/profile`, `meal/plan`, `recipe`, `food`, `shopping`, `shopping/preview`, `task-list`, `task`,
   `event` (`routine=true` para rutinas por día), `routine`, `calendar`, `calendar/user`, `person`.

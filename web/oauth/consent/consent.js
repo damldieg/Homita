@@ -1,5 +1,5 @@
 // Página de consentimiento OAuth de Homita (MCP de Claude). Supabase Auth redirige aquí con
-// ?authorization_id=…; la persona entra con su cuenta, elige su hogar predeterminado y aprueba o deniega.
+// ?authorization_id=…; la persona entra con su cuenta, aprueba o deniega.
 // Sin secretos: solo la URL y la clave anónima de config.js. Todo el texto de otros se pone con textContent.
 (function () {
   "use strict";
@@ -42,19 +42,6 @@
   var client = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
     auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
-  var apiBase = cfg.SUPABASE_URL.replace(/\/+$/, "") + "/functions/v1/api";
-  var homes = [];
-  var predeterminado = null;
-
-  function api(metodo, ruta, cuerpo, token) {
-    var headers = { Authorization: "Bearer " + token, apikey: cfg.SUPABASE_ANON_KEY };
-    if (cuerpo !== undefined) headers["Content-Type"] = "application/json";
-    return fetch(apiBase + ruta, { method: metodo, headers: headers, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) })
-      .then(function (res) {
-        if (!res.ok) throw new Error("api " + res.status);
-        return res.json();
-      });
-  }
 
   function hostDe(url) {
     try { return new URL(url).host; } catch (e) { return "(dirección no válida)"; }
@@ -68,36 +55,19 @@
     window.location.assign(u.toString());
   }
 
-  function rellenarHogares() {
-    var sel = $("hogar");
-    sel.textContent = "";
-    homes.forEach(function (h) {
-      var o = document.createElement("option");
-      o.value = String(h.home_id);
-      o.textContent = String(h.name) + (h.is_default ? " (actual)" : "");
-      if (h.is_default) { o.selected = true; predeterminado = String(h.home_id); }
-      sel.appendChild(o);
-    });
-    if (predeterminado === null && homes.length > 0) sel.value = String(homes[0].home_id);
-  }
-
   function mostrarConsentimiento(session) {
     return client.auth.oauth.getAuthorizationDetails(authorizationId).then(function (r) {
       if (r.error) throw r.error;
       var d = r.data || {};
       // Consentimiento ya dado antes: solo viene la redirección.
       if (d.redirect_url && !d.client) { irA(d.redirect_url); return; }
-      return api("GET", "/home", undefined, session.access_token).then(function (lista) {
-        homes = Array.isArray(lista) ? lista : [];
-        rellenarHogares();
-        $("titulo").textContent = "«" + String((d.client && d.client.name) || "Una aplicación") + "» quiere conectarse a Homita";
-        $("cuenta").textContent = (d.user && d.user.email) || session.user.email || "";
-        $("destino").textContent = hostDe(d.redirect_uri);
-        $("alcances").textContent = d.scope ? "Alcances de la conexión: " + d.scope : "";
-        mostrar("login", false);
-        mostrar("consent", true);
-        mensaje("", false);
-      });
+      $("titulo").textContent = "«" + String((d.client && d.client.name) || "Una aplicación") + "» quiere conectarse a Homita";
+      $("cuenta").textContent = (d.user && d.user.email) || session.user.email || "";
+      $("destino").textContent = hostDe(d.redirect_uri);
+      $("alcances").textContent = d.scope ? "Alcances de la conexión: " + d.scope : "";
+      mostrar("login", false);
+      mostrar("consent", true);
+      mensaje("", false);
     });
   }
 
@@ -147,13 +117,7 @@
     client.auth.getSession().then(function (r) {
       var session = r.data && r.data.session;
       if (!session) throw new Error("sin sesión");
-      var elegido = $("hogar").value;
-      var cambio = elegido !== "" && elegido !== predeterminado
-        ? api("PATCH", "/home/default", { home_id: Number(elegido) }, session.access_token)
-        : Promise.resolve();
-      return cambio.then(function () {
-        return client.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true });
-      });
+      return client.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true });
     }).then(function (r) {
       if (r.error || !r.data || !r.data.redirect_url) throw new Error("no aprobado");
       irA(r.data.redirect_url);

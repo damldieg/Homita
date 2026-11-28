@@ -3,7 +3,7 @@
 
 Uso: python3 -I scripts/supabase/tests/oauth_page_check.py
 Sobre web/oauth/consent/: supabase-js fijado con SRI, sin innerHTML ni service_role, config.example.js solo con
-URL + anon key, config.js ignorado por git, PATCH /home/default, aprobar y denegar, aviso de salud.
+URL + anon key, config.js ignorado por git, sin llamadas a /home (la página no elige hogar), aprobar y denegar, aviso de salud.
 Sobre .github/workflows/pages.yml: solo workflow_dispatch, publica solo web, sin secretos.
 """
 import pathlib
@@ -41,7 +41,7 @@ check("sin service_role ni secretos", not re.search(r"service_role|SERVICE_ROLE|
 check("config.example.js solo URL y anon key",
       sorted(re.findall(r"^\s+([A-Z_]+):", ejemplo, re.M)) == ["SUPABASE_ANON_KEY", "SUPABASE_URL"])
 check("config.js en .gitignore", "web/oauth/consent/config.js" in (ROOT / ".gitignore").read_text().split())
-check("PATCH /home/default", '"PATCH", "/home/default"' in js)
+check("sin /home ni /home/default (no se llama a api desde Pages)", '"/home' not in js and "/home/default" not in js)
 check("aprobar", "approveAuthorization" in js)
 check("denegar", "denyAuthorization" in js)
 check("detalles del cliente", "getAuthorizationDetails" in js)
