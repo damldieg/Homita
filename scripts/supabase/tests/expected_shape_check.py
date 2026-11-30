@@ -31,7 +31,11 @@ import urllib.request
 
 TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 EVENT_KEYS = {"id", "calendar_id", "title", "date_at", "created_at", "updated_at",
-              "routine_id", "routine_date", "alarm", "persons"}
+              "routine_id", "routine_date", "alarm", "persons",
+              "end_date",  # 0030
+              # 0056 (calendario-tipos-base): claves aditivas del detalle de evento
+              "all_day", "recurrence", "recurrence_until", "notes", "details", "calendar_type",
+              "event_alarm", "alarm_source"}
 
 parser = argparse.ArgumentParser(description="Forma esperada sin oráculo (ver docstring)")
 parser.add_argument("--expect-allow-registration", required=True, choices=["true", "false"],
@@ -111,8 +115,11 @@ for name, payload in [
           repr(res)[:300])
 
 # ── event/create manual: forma de evento (10 claves) ──
+# 0056 (D4): el calendario 1 de la demo es su «Cumpleaños» (birthday); el evento manual va a «Familia».
+_cals = body(request("GET", "/calendar", None, tok))
+CAL_FAM = next((c["id"] for c in _cals if c.get("name") == "Familia"), 1) if isinstance(_cals, list) else 1
 ev = request("POST", "/event/create?timezone=Europe/Madrid",
-             {"calendar_id": 1, "title": "ES-Evento", "date_at": "2026-12-15 10:00:00", "alarm": 5}, tok)
+             {"calendar_id": CAL_FAM, "title": "ES-Evento", "date_at": "2026-12-15 10:00:00", "alarm": 5}, tok)
 eb = body(ev)
 ev_ok = ev[0] == 200 and isinstance(eb, dict) and set(eb) == EVENT_KEYS
 check("POST /event/create manual → 200 con la forma de evento", ev_ok, repr(ev)[:300])

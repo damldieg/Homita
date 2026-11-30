@@ -377,6 +377,9 @@ delete from home_member
 delete from audit_log
     where home_id in (select id from home
                       where created_by in (select id from app_user where email in ('{A_EMAIL}', '{B_EMAIL}', '{C_EMAIL}')));
+-- 0056 (D4): el alta crea el calendario «Cumpleaños» del hogar (calendar.home_id sin cascade)
+delete from calendar where home_id in (select id from home
+    where created_by in (select id from app_user where email in ('{A_EMAIL}', '{B_EMAIL}', '{C_EMAIL}')));
 delete from home
     where created_by in (select id from app_user where email in ('{A_EMAIL}', '{B_EMAIL}', '{C_EMAIL}'));
 delete from public.feedback
@@ -2897,6 +2900,81 @@ state = psql(f"select (select count(*) from recipe where home_id = {home_a} and 
              f"(select count(*) from meal_plan_item where title like 'XT-Kito-Robado%')")
 check("XK16 el estado de A sigue intacto (1 receta Kito, 2 client_request por clave —uno de A y uno de B—, plan revision 1 con su casilla, nada robado)",
       state == "1 2 2 1 1 XT-Kito-Plato 0", f"psql: {state!r}")
+XT_BLOCK = "BASE"
+
+# ── XC (0056, calendario-tipos-base): tipos de calendario, series, notas y details entre hogares ──
+# A y B (cada uno en su hogar, B sin membresía en home(A)) crean un calendario birthday y una serie mensual
+# con notes y details. A no ve filas ni ocurrencias de B en GET /event (rango cerrado y sin rango) ni su
+# detalle; no comparte un calendario con el hogar de B; no usa una persona de B en details.person_id; no
+# lee ni cambia los defaults de B; y no marca «sin aviso» en un evento de B. Más un control positivo de A.
+XT_BLOCK = "XC"
+_utc = datetime.timezone.utc
+XC_RANGE = (f"start_date={int(datetime.datetime(2026, 1, 1, tzinfo=_utc).timestamp())}"
+            f"&end_date={int(datetime.datetime(2026, 12, 31, 23, 59, tzinfo=_utc).timestamp())}")
+
+
+def xc_rows(res):
+    body = parse(res[1]) if res[0] == 200 else None
+    return [r for r in body if isinstance(r, dict)] if isinstance(body, list) else None
+
+
+
+xc_cal_a = parse(edge("POST", "/calendar/create", {"name": "XT-Cumple-A", "type": "birthday"}, a_tok, home=home_a)[1]).get("id")
+xc_cal_b = parse(edge("POST", "/calendar/create", {"name": "XT-Cumple-B", "type": "birthday"}, b_tok, home=home_b)[1]).get("id")
+xc_ev_a = parse(edge("POST", f"/event/create?timezone={TZ}", {
+    "calendar_id": xc_cal_a, "date_at": "2026-01-31 00:00:00", "recurrence": "monthly",
+    "notes": "XT-nota-A", "details": {"name": "XT-Ana"}}, a_tok, home=home_a)[1]).get("id")
+xc_ev_b = parse(edge("POST", f"/event/create?timezone={TZ}", {
+    "calendar_id": xc_cal_b, "date_at": "2026-01-31 00:00:00", "recurrence": "monthly",
+    "notes": "XT-nota-B", "details": {"name": "XT-Bea"}}, b_tok, home=home_b)[1]).get("id")
+xc_per_b = psql(f"select min(id) from person where home_id = {home_b}")
+check("XC0 preparación: calendarios birthday y series de A y B, y una persona de B",
+      all(isinstance(x, int) for x in (xc_cal_a, xc_cal_b, xc_ev_a, xc_ev_b)) and xc_per_b not in ("", None),
+      f"cal_a={xc_cal_a} cal_b={xc_cal_b} ev_a={xc_ev_a} ev_b={xc_ev_b} per_b={xc_per_b!r}")
+for label, path in (("rango cerrado", f"/event?{XC_RANGE}&timezone={TZ}"), ("sin rango", f"/event?timezone={TZ}")):
+    st, body = edge("GET", path, None, a_tok)
+    rows = xc_rows((st, body))
+    check(f"XC1 A GET /event ({label}) sin filas, notas ni details de B",
+          rows is not None and not any(r.get("id") == xc_ev_b or r.get("calendar_id") == xc_cal_b
+                                             or "XT-nota-B" in json.dumps(r) or "XT-Bea" in json.dumps(r) for r in rows),
+          f"status={st} body={body[:200]}")
+own = [r for r in (xc_rows(edge("GET", f"/event?{XC_RANGE}&timezone={TZ}", None, a_tok)) or []) if r.get("id") == xc_ev_a]
+check("XC2 control: A ve sus 12 ocurrencias de 2026 con id de la serie, occurrence_date, notes y details",
+      len(own) == 12 and own[1].get("occurrence_date") == "2026-02-28" and own[0].get("notes") == "XT-nota-A"
+      and own[0].get("details") == {"name": "XT-Ana"} and own[0].get("calendar_type") == "birthday",
+      f"{len(own)} filas: {own[:2]}")
+expect("XC3 A GET /event/detail de la serie de B → 500 Not Found",
+       edge("GET", f"/event/detail?id={xc_ev_b}&timezone={TZ}", None, a_tok), (500, '{"error":"Not Found"}'))
+before_cu = psql(f"select count(*) from calendar_user where home_id = {home_b}")
+before_cal = psql(f"select count(*) from calendar where home_id = {home_b}")
+st_sh, body_sh = edge("POST", "/calendar/create", {"name": "XT-Share-Robado", "type": "birthday", "share": "home"},
+                      a_tok, home=home_b)
+check("XC4 A POST /calendar/create share home con X-Home-Id de B → 4xx/500 y 0 filas nuevas en el hogar de B",
+      st_sh >= 400 and psql(f"select count(*) from calendar_user where home_id = {home_b}") == before_cu
+      and psql(f"select count(*) from calendar where home_id = {home_b}") == before_cal,
+      f"status={st_sh} body={body_sh[:160]}")
+expect("XC5 A POST /event/create con details.person_id de B → 400 Invalid person",
+       edge("POST", f"/event/create?timezone={TZ}", {
+           "calendar_id": xc_cal_a, "date_at": "2026-05-05 00:00:00",
+           "details": {"name": "XT-Robo", "person_id": int(xc_per_b or 0)}}, a_tok, home=home_a),
+       (400, '{"error":"Invalid person"}'))
+st_df, body_df = edge("PATCH", "/calendar/update", {"id": xc_cal_b, "defaults": {"alarm": 5}}, a_tok)
+check("XC6 A PATCH /calendar/update con defaults sobre el calendario de B → error y defaults de B intactos",
+      st_df >= 400 and psql(f"select defaults::text from calendar where id = {xc_cal_b}") == "{}",
+      f"status={st_df} body={body_df[:160]}")
+st_cd, body_cd = edge("GET", f"/calendar/detail?id={xc_cal_b}", None, a_tok)
+check("XC7 A no lee el calendario de B (detalle 500 Not Found y fuera de GET /calendar)",
+      (st_cd, body_cd) == (500, '{"error":"Not Found"}')
+      and xc_cal_b not in [c.get("id") for c in (xc_rows(edge("GET", "/calendar", None, a_tok)) or [])],
+      f"status={st_cd} body={body_cd[:160]}")
+st_ao, body_ao = edge("PATCH", "/event/alarm", {"event_id": xc_ev_b, "alarm": None, "alarm_off": True}, a_tok)
+check("XC8 A PATCH /event/alarm alarm_off sobre la serie de B → error y sin fila event_user de A",
+      st_ao >= 400 and psql(f"select count(*) from event_user where event_id = {xc_ev_b} and user_id = {a_id}") == "0",
+      f"status={st_ao} body={body_ao[:160]}")
+st_bt, body_bt = rpc_direct("get_events", {"p_start_date": "2026-01-01 00:00:00", "p_end_date": "2026-12-31 23:59:59",
+                                            "p_timezone": "UTC", "p_calendar_id": xc_cal_b}, a_tok)
+check("XC9 A RPC directa get_events con calendar_id de B → 0 filas",
+      st_bt == 200 and parse(body_bt) == [], f"status={st_bt} body={body_bt[:160]}")
 XT_BLOCK = "BASE"
 
 # ── K21 (1.5, plan §8.2) y §8.3: cascada app_user → person → home_member (trigger 0014c, I5) ──

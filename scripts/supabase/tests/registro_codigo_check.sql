@@ -31,6 +31,8 @@ begin
     delete from home_member where created_by = any (v_ids) or app_user_id = any (v_ids);
     update app_user set default_home_id = null where id = any (v_ids);
     delete from home_membership where app_user_id = any (v_ids);
+    -- 0056 (D4): calendario «Cumpleaños» del hogar personal (calendar.home_id sin cascade)
+    delete from calendar where home_id in (select id from home where created_by = any (v_ids));
     delete from home where created_by = any (v_ids);
     delete from app_user where id = any (v_ids);
     delete from auth.users where email like 'rc-%@check.homita.example'

@@ -42,8 +42,11 @@ declare
 begin
     select array_agg(oid::regprocedure::text order by proname) into v_sigs
       from pg_proc where pronamespace = 'public'::regnamespace and proname in ('create_event', 'update_event');
+    -- Con 0056 aplicada (calendario-tipos-base) las firmas son las de 0056: una por RPC, con default.
     if v_sigs is distinct from array['create_event(bigint,text,text,integer,jsonb,text)',
-                                     'update_event(bigint,text,text,integer,jsonb,text,text,boolean)'] then
+                                     'update_event(bigint,text,text,integer,jsonb,text,text,boolean)']
+       and v_sigs is distinct from array['create_event(bigint,text,text,integer,jsonb,text,boolean,text,text,text,jsonb,integer,boolean)',
+                                         'update_event(bigint,text,text,integer,jsonb,text,text,boolean,boolean,text,text,boolean,text,boolean,jsonb,integer,boolean,boolean)'] then
         return format('firmas %s', v_sigs);
     end if;
     if not exists (select 1 from information_schema.columns
