@@ -11,4 +11,16 @@ object ShoppingGrid {
         val visible = (capacity - 1).coerceAtLeast(0)
         return VisibleCells(visible, total - visible)
     }
+
+    /**
+     * Alto del bloque de comprados (cabecera + rejilla), en dp: todo el alto que no necesitan los pendientes en su
+     * alto natural, con suelo de [minRows] filas (o las que haya) y techo de todas las filas. Si los pendientes no
+     * caben, hacen scroll y los comprados conservan su suelo.
+     */
+    fun doneHeight(available: Float, pendingNatural: Float, header: Float, cell: Float, gap: Float, total: Int, columns: Int = 3, minRows: Int = 2): Float {
+        if (total <= 0) return 0f
+        val rows = (total + columns - 1) / columns
+        fun heightOf(n: Int) = header + cell * n + gap * (n - 1)
+        return (available - pendingNatural).coerceIn(heightOf(minOf(rows, minRows)), heightOf(rows))
+    }
 }

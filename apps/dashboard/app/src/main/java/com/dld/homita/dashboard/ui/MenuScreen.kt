@@ -305,8 +305,8 @@ private val PendingRowHeight = 88.dp
 private val DoneCellHeight = 64.dp
 private val DoneGap = 8.dp
 
-/** Filas de comprados que se pintan como máximo, y alto de lo que va sobre la rejilla (línea, rótulo y pista). */
-private const val DoneMaxRows = 3
+/** Filas de comprados que se conservan como mínimo, y alto de lo que va sobre la rejilla (línea, rótulo y pista). */
+private const val DoneMinRows = 2
 private val DoneHeaderHeight = 84.dp
 
 /** Vista de compra: la lista (pendientes arriba, comprados en rejilla abajo) a 2/3 y el resumen a 1/3. */
@@ -357,14 +357,17 @@ private fun ShoppingList(parts: ShoppingSections.Partition, onToggle: (ShoppingW
         val columns = ShoppingSections.pendingColumns(pending.size)
         val layout = pendingLayout(pending, columns)
         val labelHeight = 44.dp
-        // Comprados a su alto natural, con tope de 3 filas de celdas o el 40 % del alto (lo menor); lo demás es «+K más».
-        // Los pendientes ocupan el resto y se desplazan si no caben.
-        val doneHeight = if (done.isEmpty()) 0.dp else {
-            val naturalRows = (done.size + 2) / 3
-            val rows = minOf(naturalRows, DoneMaxRows)
-            val natural = DoneHeaderHeight + DoneCellHeight * rows + DoneGap * (rows - 1)
-            minOf(natural, total * 0.4f).coerceAtLeast(DoneHeaderHeight + DoneCellHeight)
+        // Los pendientes ocupan su alto natural y los comprados todo el sobrante (con suelo de 2 filas); si los
+        // pendientes no caben, se desplazan.
+        val pendingNatural = if (pending.isEmpty()) 0.dp else {
+            val tallest = layout.maxOfOrNull { col ->
+                col.fold(0.dp) { acc, (section, group) -> acc + (if (section != null) labelHeight + 8.dp else 0.dp) + PendingRowHeight * group.size }
+            } ?: 0.dp
+            labelHeight + tallest
         }
+        val doneHeight = ShoppingGrid.doneHeight(
+            total.value, pendingNatural.value, DoneHeaderHeight.value, DoneCellHeight.value, DoneGap.value, done.size, minRows = DoneMinRows
+        ).dp
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().weight(1f)) {
                 if (pending.isEmpty()) {

@@ -203,7 +203,7 @@ private fun ClockColumn(state: UiState, modifier: Modifier) {
 @Composable
 private fun AlertsColumn(dues: List<DueGroup>, now: LocalDateTime, onDismissDue: (List<String>) -> Unit, modifier: Modifier) {
     Card(modifier) {
-        CardHeader("Avisos", Icons.Outlined.Warning, Palette.Accent, count = dues.sumOf { it.count }.takeIf { it > 0 })
+        CardHeader("Avisos", Icons.Outlined.Warning, Palette.Accent, count = dues.size.takeIf { it > 0 })
         if (dues.isEmpty()) {
             EmptyState(Icons.Outlined.EventAvailable, Palette.Sage, "Sin avisos", "Nada vence pronto", Modifier.weight(1f).fillMaxWidth())
             return@Card
