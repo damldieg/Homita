@@ -3047,7 +3047,7 @@ if dp_tok:
     st_u, _ = edge("PATCH", "/home/display/update", {"id": dp_id, "calendar_ids": [cal], "task_list_ids": [lst]}, a_tok, home=home_a)
     check("DP4 A selecciona calendario y lista para su pantalla → 200", st_u == 200, f"status={st_u}")
     # R1-03 de calendario-tipos-base (0056, D-027 a): share 'home' no da acceso a la cuenta de la pantalla
-    st_sh, body_sh = edge("POST", "/calendar/create", {"name": "XT-Share-Home", "share": "home"}, a_tok, home=home_a)
+    st_sh, body_sh = edge("POST", "/calendar/create", {"name": "XT-Share-Home", "color": "#3366CC", "share": "home"}, a_tok, home=home_a)
     sh_id = parse(body_sh).get("id") if st_sh in (200, 201) else None
     n_dp = psql(f"select count(*) from calendar_user cu join home_display d on d.app_user_id = cu.user_id "
                 f"where d.id = {dp_id} and cu.calendar_id = {int(sh_id or 0)}")
