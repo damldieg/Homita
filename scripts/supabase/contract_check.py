@@ -161,7 +161,8 @@ def trace_norm(value):
 
 # Claves aditivas que pueden faltar en una respuesta (0041, fecha-limite-vencimiento): si están, su tipo
 # se valida; si no están, no es error. Así un rollback de 0041 o de una migración anterior no rompe el contrato.
-OPTIONAL_KEYS = {"due_at"}
+# 0056: `max` solo existe en los campos de texto del catálogo de tipos (CAL_TYPE.fields).
+OPTIONAL_KEYS = {"due_at", "max"}
 
 
 def shape(value, tmpl, where, issues):
@@ -256,10 +257,14 @@ CASES_POSITION = 17 if POSITION else 0
 # 0043 (menus-perfil-hogar): 14 casos de scenario_meal (ML1–ML14) sobre las 5 rutas /meal/*; siempre
 # presentes (los modos CONTRACT_SCHEMA/POSITION no revierten 0043).
 CASES_MEAL = 14
+# 0056 (calendario-tipos-base): 26 casos de scenario_calendar_types (catálogo 2, calendario birthday con share 3,
+# alta por defecto 2, 400 de details/título 3, serie y ocurrencias 5, ancla protegida 2, defaults 5, «sin aviso» 3
+# y rutina con recurrence 1); siempre presentes (los modos CONTRACT_SCHEMA/POSITION no revierten 0056).
+CASES_TYPES = 26
 EXPECTED_CASES = (CASES_BASE + CASES_110 + CASES_115 + CASES_VALUES + CASES_END_DATE
-                  + CASES_PRIORITY + CASES_HIDDEN + CASES_POSITION + CASES_MEAL)  # 502 + 30 (0037) + 32 (0039)
-                                                                     # + 17 (0040) + 14 (0043) = 595; con
-                                                                     # CONTRACT_SCHEMA/POSITION menos
+                  + CASES_PRIORITY + CASES_HIDDEN + CASES_POSITION + CASES_MEAL
+                  + CASES_TYPES)  # 502 + 30 (0037) + 32 (0039) + 17 (0040) + 14 (0043) + 26 (0056) = 621;
+                                  # con CONTRACT_SCHEMA/POSITION menos
 
 
 def record(route, name, ok, detail=""):
@@ -311,6 +316,11 @@ CAL_ITEM = {"id": "<id>", "name": "<str>", "color": "<str>", "token": "<token>",
             "can_edit": "<bool>"}  # 0029: owner o can_edit
 CAL_DETAIL = {"id": "<id>", "name": "<str>", "color": "<str>", "token": "<token>",
               "created_at": "<ts>", "updated_at": "<ts>", "home_id": "<id>"}
+# 0056 (calendario-tipos-base, aditivo): tipo del catálogo y defaults del calendario (objeto)
+CAL_ITEM.update({"type": "<str>", "defaults": "<obj>"})
+CAL_DETAIL.update({"type": "<str>", "defaults": "<obj>"})
+CAL_TYPE = {"code": "<str>", "name": "<str>", "icon": "<str>", "color": "<str>", "defaults": "<obj>",
+            "fields": [{"key": "<str>", "type": "<str>", "required": "<bool>", "max": "<int>"}], "sort": "<int>"}
 CAL_USER = {"cu_id": "<id>", "user_id": "<id>", "name": "<str>", "email": "<str>", "role": "<str>",
             "home_role": "<str>", "can_edit": "<bool>"}  # 0029
 USER = {"id": "<id>", "name": "<str>", "email": "<str>", "created_at": "<ts>", "updated_at": "<ts>"}
@@ -333,6 +343,12 @@ EVENT_DETAIL = {"id": "<id>", "calendar_id": "<id>", "title": "<str>", "date_at"
                 "end_date": "<str?>",  # 0030 (D-019, aditivo)
                 "created_at": "<ts>", "updated_at": "<ts>", "routine_id": "<int?>",
                 "routine_date": "<str?>", "alarm": "<int?>", "persons": [PERSON_REF]}
+# 0056 (calendario-tipos-base, aditivo): campos de serie y aviso efectivo. En GET /event cada fila de una
+# serie es una ocurrencia (occurrence_date, years); el detalle es la serie (sin esas dos claves).
+EVENT_0056 = {"all_day": "<bool>", "recurrence": "<str?>", "recurrence_until": "<str?>", "notes": "<str?>",
+              "details": "<obj>", "calendar_type": "<str>", "event_alarm": "<int?>", "alarm_source": "<str?>"}
+EVENT_ITEM.update(EVENT_0056, occurrence_date="<str?>", years="<int?>")
+EVENT_DETAIL.update(EVENT_0056)
 TASK_ITEM = {"id": "<id>", "task_list_id": "<id>", "title": "<str>", "completed_at": "<ts?>",
              "created_at": "<ts>", "updated_at": "<ts>", "order": "<int>",
              "task_list_color": "<str>", "task_list_name": "<str>", "persons": [PERSON_REF]}
@@ -651,6 +667,10 @@ delete from audit_log
                       and created_by = (select id from app_user where email = '{demo}'))
        or home_id in (select id from home
                       where created_by = (select id from app_user where email = '{mem}'));
+-- 0056 (D4): el alta crea el calendario «Cumpleaños» del hogar (calendar.home_id sin cascade)
+delete from calendar where home_id in (select id from home
+    where (name like 'CC-%' and created_by = (select id from app_user where email = '{demo}'))
+       or created_by = (select id from app_user where email = '{mem}'));
 delete from home
     where (name like 'CC-%' and created_by = (select id from app_user where email = '{demo}'))
        or created_by = (select id from app_user where email = '{mem}');
@@ -675,6 +695,10 @@ delete from audit_log
     where home_id in (select id from home where name like 'CC-Perm%')
        or home_id in (select id from home
                       where created_by in (select id from app_user where email like 'cc-perm-%'));
+-- 0056 (D4): el alta crea el calendario «Cumpleaños» del hogar (calendar.home_id sin cascade)
+delete from calendar where home_id in (select id from home
+    where name like 'CC-Perm%'
+       or created_by in (select id from app_user where email like 'cc-perm-%'));
 delete from home
     where name like 'CC-Perm%'
        or created_by in (select id from app_user where email like 'cc-perm-%');
@@ -706,6 +730,9 @@ delete from home_member
 delete from audit_log
     where home_id in (select id from home
                       where created_by in (select id from app_user where email like 'cc-inv%'));
+-- 0056 (D4): el alta crea el calendario «Cumpleaños» del hogar (calendar.home_id sin cascade)
+delete from calendar where home_id in (select id from home
+    where created_by in (select id from app_user where email like 'cc-inv%'));
 delete from home
     where created_by in (select id from app_user where email like 'cc-inv%');
 delete from auth.users where email like 'cc-inv%';
@@ -1093,6 +1120,11 @@ if auth[0] != 200:
     sys.exit("login falló: no se puede seguir (¿scripts/demo.sh up con seed?)")
 tok = parse(auth[1])["token"]
 aid = parse(auth[1])["id"]
+# 0056 (D4): el alta de la cuenta demo crea primero su calendario «Cumpleaños» (birthday), así que «Familia»
+# ya no es el id 1. Los escenarios que crean eventos y rutinas usan el calendario «Familia» del seed.
+_cals = parse(request("GET", "/calendar", None, tok)[1])
+CAL_FAM = next((c["id"] for c in _cals if isinstance(c, dict) and c.get("name") == "Familia"), 1) \
+    if isinstance(_cals, list) else 1
 
 reset_leftovers()
 scenario_permisos_config()
@@ -1167,7 +1199,7 @@ check("POST /calendar/create", "POST /calendar/create sin color (500 TypeError)"
       {"error": ERR_CAL_NO_COLOR})
 check("POST /event/create", "POST /event/create alarm negativo (400; precedencia ante person_ids)",
       request("POST", f"/event/create?timezone={tz}",
-              {"calendar_id": 1, "title": "CC-Neg", "date_at": "2026-12-01 10:00:00", "alarm": -5,
+              {"calendar_id": CAL_FAM, "title": "CC-Neg", "date_at": "2026-12-01 10:00:00", "alarm": -5,
                "person_ids": "no-lista"}, tok), 400, ERR_ALARM)
 # Desviación de plataforma documentada: el runtime de Edge descarta el body de GET (fetch spec),
 # así que task_list_id en body no filtra (el backend legacy, con body+query, daba 500 Not Found con
@@ -1571,7 +1603,7 @@ def scenario_routine():
     start = (monday - datetime.timedelta(days=7)).isoformat()
     b = check("POST /routine/create", "escenario routine/create",
               request("POST", f"/routine/create?timezone={tz}", {
-                  "calendar_id": 1, "title": "CC-Rutina", "frequency": "weekly", "interval": 1,
+                  "calendar_id": CAL_FAM, "title": "CC-Rutina", "frequency": "weekly", "interval": 1,
                   "days": [1, 3], "time": "09:30", "start_date": start, "end_date": None,
                   "active": True, "alarm": 10}, tok), 200, ROUTINE)
     rid = b.get("id") if isinstance(b, dict) else None
@@ -1605,7 +1637,7 @@ def scenario_routine():
 def scenario_event():
     b = check("POST /event/create", "escenario event/create",
               request("POST", f"/event/create?timezone={tz}", {
-                  "calendar_id": 1, "title": "CC-Evento", "date_at": "2026-12-01 12:00:00",
+                  "calendar_id": CAL_FAM, "title": "CC-Evento", "date_at": "2026-12-01 12:00:00",
                   "alarm": 15}, tok), 200, EVENT_DETAIL)
     eid = b.get("id") if isinstance(b, dict) else None
     b = check("PATCH /event/update", "escenario event/update",
@@ -1640,7 +1672,7 @@ def scenario_event_end_date():
     el bloque viewer)."""
     def ev_create(title, date_at, **extra):
         return request("POST", f"/event/create?timezone={tz}", dict(
-            {"calendar_id": 1, "title": title, "date_at": date_at}, **extra), tok)
+            {"calendar_id": CAL_FAM, "title": title, "date_at": date_at}, **extra), tok)
 
     def ev_update(eid, title, date_at, **extra):
         return request("PATCH", f"/event/update?timezone={tz}", dict(
@@ -1714,7 +1746,7 @@ def scenario_event_end_date():
     # RN-4 (R1-03): un evento de rutina no admite fin
     rstart = (monday - datetime.timedelta(days=7)).isoformat()
     rb = parse(request("POST", f"/routine/create?timezone={tz}", {
-        "calendar_id": 1, "title": "CC-RutinaFin", "frequency": "weekly", "interval": 1,
+        "calendar_id": CAL_FAM, "title": "CC-RutinaFin", "frequency": "weekly", "interval": 1,
         "days": [1, 3], "time": "09:30", "start_date": rstart, "end_date": None,
         "active": True}, tok)[1])
     rid_ = rb.get("id") if isinstance(rb, dict) else None
@@ -1738,6 +1770,108 @@ def scenario_event_end_date():
         request("DELETE", f"/routine/delete?timezone={tz}", {"id": rid_}, tok)
     for e in (vid_, sid):
         request("DELETE", f"/event/delete?timezone={tz}", {"id": e}, tok)
+
+
+def scenario_calendar_types():
+    """0056 (calendario-tipos-base): catálogo, calendario birthday compartido con el hogar, alta por defecto,
+    series y ocurrencias, defaults del calendario (owner/editor/inválido), «sin aviso» y compat PHP. Corre tras
+    el bloque viewer (el viewer ya es miembro del hogar de la demo y entra por share: home como editor)."""
+    def utc(y, mo, d, h=0, mi=0, s=0):
+        return int(datetime.datetime(y, mo, d, h, mi, s, tzinfo=datetime.timezone.utc).timestamp())
+
+    res = request("GET", "/calendar/type", None, tok)
+    b = check("GET /calendar/type", "tipos: GET /calendar/type → 200 [CAL_TYPE]", res, 200, [CAL_TYPE])
+    value("GET /calendar/type", "tipos: general y birthday ordenados por sort",
+          isinstance(b, list) and [t.get("code") for t in b] == ["general", "birthday"], repr(b)[:200])
+    b = check("POST /calendar/create", "tipos: birthday con share home → 201 CAL_DETAIL",
+              request("POST", "/calendar/create", {"name": "CC-Cumple", "type": "birthday", "share": "home"}, tok),
+              201, CAL_DETAIL)
+    bcal = b.get("id") if isinstance(b, dict) else None
+    value("POST /calendar/create", "tipos: type birthday y color del tipo sin color en el body",
+          isinstance(b, dict) and b.get("type") == "birthday" and b.get("color") == "#EC4899", repr(b)[:200])
+    users = parse(request("GET", f"/calendar/user?calendar_id={bcal}", None, tok)[1])
+    value("GET /calendar/user", "tipos: share home da al viewer (cuenta del hogar) acceso con can_edit",
+          isinstance(users, list) and any(u.get("user_id") == vid and u.get("can_edit") is True for u in users),
+          repr(users)[:200])
+    b = check("POST /event/create", "tipos: alta en birthday sin título, all_day ni recurrence → 200 EVENT_DETAIL",
+              request("POST", f"/event/create?timezone={tz}", {
+                  "calendar_id": bcal, "date_at": "2026-03-14 18:00:00", "details": {"name": "Ana", "year": 1990}}, tok),
+              200, EVENT_DETAIL)
+    bev = b.get("id") if isinstance(b, dict) else None
+    value("POST /event/create", "tipos: «Cumpleaños de Ana», all_day, yearly, 00:00 y aviso 0 del tipo",
+          isinstance(b, dict) and b.get("title") == "Cumpleaños de Ana" and b.get("all_day") is True
+          and b.get("recurrence") == "yearly" and b.get("date_at") == "2026-03-14 00:00:00"
+          and b.get("alarm") == 0 and b.get("alarm_source") == "type", repr(b)[:300])
+    check("POST /event/create", "tipos: birthday sin details.name → 400 Birthday name is required",
+          request("POST", f"/event/create?timezone={tz}", {
+              "calendar_id": bcal, "date_at": "2026-03-14 00:00:00", "details": {}}, tok),
+          400, '{"error":"Birthday name is required"}')
+    check("POST /event/create", "tipos: cliente viejo (título, sin details) en birthday → 400 Birthday name is required",
+          request("POST", f"/event/create?timezone={tz}", {
+              "calendar_id": bcal, "title": "CC-Viejo", "date_at": "2026-03-14 00:00:00"}, tok),
+          400, '{"error":"Birthday name is required"}')
+    check("POST /event/create", "tipos: sin título ni details → el 400 de siempre",
+          request("POST", f"/event/create?timezone={tz}", {"calendar_id": CAL_FAM, "date_at": "2026-03-14 00:00:00"}, tok),
+          400, '{"error":"Title and date_at are required if text is not provided"}')
+    b = check("POST /event/create", "tipos: serie mensual del día 31 → 200 EVENT_DETAIL",
+              request("POST", f"/event/create?timezone={tz}", {
+                  "calendar_id": CAL_FAM, "title": "CC-Mensual31", "date_at": "2026-01-31 10:00:00",
+                  "recurrence": "monthly", "notes": "CC-nota"}, tok), 200, EVENT_DETAIL)
+    sev = b.get("id") if isinstance(b, dict) else None
+
+    def dates(path):
+        rows = parse(request("GET", path, None, tok)[1])
+        return [r.get("date_at") for r in rows if r.get("id") == sev] if isinstance(rows, list) else None
+    rng = f"start_date={utc(2026, 1, 1)}&end_date={utc(2026, 6, 30, 23, 59, 59)}"
+    res = request("GET", f"/event?{rng}&search=CC-Mensual31&timezone={tz}", None, tok)
+    check("GET /event", "tipos: GET /event rango cerrado con la serie → 200 [EVENT_ITEM]", res, 200, [EVENT_ITEM])
+    value("GET /event", "tipos: ocurrencias ene–jun del día 31 (último día de cada mes, sin acumular)",
+          dates(f"/event?{rng}&search=CC-Mensual31&timezone={tz}") == [
+              "2026-01-31 10:00:00", "2026-02-28 10:00:00", "2026-03-31 10:00:00", "2026-04-30 10:00:00",
+              "2026-05-31 10:00:00", "2026-06-30 10:00:00"])
+    value("GET /event", "tipos: solo start → una fila (la primera ocurrencia ≥ start)",
+          dates(f"/event?start_date={utc(2026, 3, 1)}&search=CC-Mensual31&timezone={tz}") == ["2026-03-31 10:00:00"])
+    value("GET /event", "tipos: solo end → una fila (la última ocurrencia ≤ end)",
+          dates(f"/event?end_date={utc(2026, 3, 15)}&search=CC-Mensual31&timezone={tz}") == ["2026-02-28 10:00:00"])
+    b = check("PATCH /event/update", "tipos: update con la fecha de una ocurrencia → 200 (ancla protegida)",
+              request("PATCH", f"/event/update?timezone={tz}", {
+                  "id": sev, "title": "CC-Mensual31", "date_at": "2026-03-31 10:00:00"}, tok), 200, EVENT_DETAIL)
+    value("PATCH /event/update", "tipos: el ancla sigue en 2026-01-31 y las notas se conservan",
+          isinstance(b, dict) and b.get("date_at") == "2026-01-31 10:00:00" and b.get("notes") == "CC-nota", repr(b)[:200])
+    b = check("PATCH /calendar/update", "tipos: owner fija defaults del calendario → 200 CAL_DETAIL",
+              request("PATCH", "/calendar/update", {"id": bcal, "defaults": {"alarm": 30}}, tok), 200, CAL_DETAIL)
+    value("PATCH /calendar/update", "tipos: defaults guardados y nombre/color conservados",
+          isinstance(b, dict) and b.get("defaults") == {"alarm": 30} and b.get("name") == "CC-Cumple"
+          and b.get("color") == "#EC4899", repr(b)[:200])
+    check("PATCH /calendar/update", "tipos: editor (can_edit) cambia defaults → 403",
+          request("PATCH", "/calendar/update", {"id": bcal, "defaults": {"alarm": 5}}, vtok, home=a_home),
+          403, ERR_NOT_ALLOWED)
+    check("PATCH /calendar/update", "tipos: defaults con clave desconocida → 400 Invalid defaults",
+          request("PATCH", "/calendar/update", {"id": bcal, "defaults": {"color": "#000000"}}, tok),
+          400, '{"error":"Invalid defaults"}')
+    check("PATCH /calendar/update", "tipos: update PHP sin defaults ni color → 400 de siempre",
+          request("PATCH", "/calendar/update", {"id": bcal, "name": "CC-Cumple"}, tok),
+          400, '{"error":"Calendar ID, name and color are required"}')
+    b = check("PATCH /event/alarm", "tipos: alarm_off → 200 EVENT_DETAIL",
+              request("PATCH", f"/event/alarm?timezone={tz}", {"event_id": bev, "alarm": None, "alarm_off": True}, tok),
+              200, EVENT_DETAIL)
+    value("PATCH /event/alarm", "tipos: alarm_off = sin aviso (alarm null, alarm_source own)",
+          isinstance(b, dict) and b.get("alarm") is None and b.get("alarm_source") == "own", repr(b)[:200])
+    b = parse(request("PATCH", f"/event/alarm?timezone={tz}", {"event_id": bev, "alarm": None}, tok)[1])
+    value("PATCH /event/alarm", "tipos: alarm null vuelve a heredar (30 del calendario)",
+          isinstance(b, dict) and b.get("alarm") == 30 and b.get("alarm_source") == "calendar", repr(b)[:200])
+    rows = parse(request("GET", f"/event?routine=true&start_date={utc(2000, 1, 1)}&timezone={tz}", None, tok)[1])
+    rev = next((r for r in rows if r.get("routine_id")), None) if isinstance(rows, list) else None
+    if rev is not None:
+        check("PATCH /event/update", "tipos: evento de rutina con recurrence → 400",
+              request("PATCH", f"/event/update?timezone={tz}", {
+                  "id": rev["id"], "title": rev["title"], "date_at": rev["date_at"], "recurrence": "yearly"}, tok),
+              400, '{"error":"Routine events cannot have a recurrence"}')
+    else:
+        record("PATCH /event/update", "tipos: evento de rutina con recurrence → 400", False, "sin sesión de rutina")
+    # Limpieza (sin casos): la serie y el calendario CC-Cumple (sus eventos caen en cascada)
+    request("DELETE", f"/event/delete?timezone={tz}", {"id": sev}, tok)
+    request("DELETE", "/calendar/delete", {"id": bcal}, tok)
 
 
 def scenario_profile():
@@ -2046,6 +2180,9 @@ if PRIORITY:
     check("PATCH /task/update", "viewer PATCH /task/update con priority (403)",
           request("PATCH", "/task/update", {"id": vt.get("id") if isinstance(vt, dict) else None, "title": "CC-ViewerT",
                                             "priority": "baja"}, vtok), 403, ERR_NOT_ALLOWED)
+
+# 0056 (calendario-tipos-base): con el viewer ya miembro del hogar de la demo
+scenario_calendar_types()
 
 # Misma matriz con task-list: retirada de miembros
 check("DELETE /task-list/user", "viewer DELETE /task-list/user saca al owner (403, desviación documentada)",
@@ -2447,8 +2584,9 @@ def scenario_membership():
          "delete from person where home_id = %d; "
          "delete from home_member where home_id = %d; "
          "delete from audit_log where home_id = %d; "
+         "delete from calendar where home_id = %d; "  # 0056 (D4): Cumpleaños del hogar
          "delete from home where id = %d; "
-         "commit;" % (cc_home, cc_home, cc_home, cc_home, cc_home, cc_home))
+         "commit;" % (cc_home, cc_home, cc_home, cc_home, cc_home, cc_home, cc_home))
     check("DELETE /home/membership", "M15 último hogar (cc-mem solo vive en CC-Membresias) → 403",
           request("DELETE", "/home/membership", {"home_id": hM, "membership_id": mem_m}, mtok),
           403, ERR_NOT_ALLOWED)

@@ -7,8 +7,10 @@ import {
 } from "../_shared/errors.ts";
 import { rpc, selectRows } from "../_shared/supabase.ts";
 import { currentHome } from "../_shared/home.ts";
+import { calendarDefaultsOf, calendarTypeOf, shareOf } from "../_shared/validate.ts";
 
-const CAL_COLS = "id,name,color,token,created_at,updated_at,home_id";
+// 0056: type y defaults al final (claves aditivas)
+const CAL_COLS = "id,name,color,token,created_at,updated_at,home_id,type,defaults";
 
 // PHP quirk: Calendar::create($name, $color) con color null → TypeError 500 (CalendarCreate.php:21
 // no hace fallback como TaskListCreate: pasa null explícito, el default '#6923E2' de la firma NO
@@ -50,10 +52,18 @@ export const handleCalendarCreate = async (req: Request, token: string): Promise
     const widget = inputBool(input, "widget", true);
     const dashboard = inputBool(input, "dashboard", true);
     if (contractEmpty(name)) return errNameRequired();
-    if (color === null) return error(COLOR_TYPE_ERROR_MESSAGE, 500);
+    // 0056: type (código del catálogo) y share ('home'), solo si vienen; con type, color ausente = el del tipo
+    const type = calendarTypeOf(input);
+    if (type instanceof Response) return type;
+    const share = shareOf(input);
+    if (share instanceof Response) return share;
+    if (color === null && type === undefined) return error(COLOR_TYPE_ERROR_MESSAGE, 500);
     return rpcPass(
-        await rpc("create_calendar",
-            { p_name: name, p_color: color, p_widget: widget, p_dashboard: dashboard }, token),
+        await rpc("create_calendar", {
+            p_name: name, p_color: color, p_widget: widget, p_dashboard: dashboard,
+            ...(type === undefined ? {} : { p_type: type }),
+            ...(share === undefined ? {} : { p_share: share }),
+        }, token),
         201,
     );
 };
@@ -62,6 +72,8 @@ export const handleCalendarCreate = async (req: Request, token: string): Promise
 // cambian); widget/dashboard → self-row (matriz §3)
 export const handleCalendarUpdate = async (req: Request, token: string): Promise<Response> => {
     const input = await contractInput(req);
+    // 0056: con la clave `defaults` (solo owner) el resto es opcional: ausente = conserva (null a la RPC)
+    if ("defaults" in input) return calendarUpdateDefaults(input, token);
     const id = inputInt(input, "id");
     const name = inputString(input, "name");
     const color = inputString(input, "color");
@@ -73,6 +85,27 @@ export const handleCalendarUpdate = async (req: Request, token: string): Promise
             { p_id: id, p_name: name, p_color: color, p_widget: widget, p_dashboard: dashboard }, token),
     );
 };
+
+const calendarUpdateDefaults = async (input: Record<string, unknown>, token: string): Promise<Response> => {
+    const id = inputInt(input, "id");
+    if (contractEmpty(id)) return errCalendarIdRequired();
+    const defaults = calendarDefaultsOf(input);
+    if (defaults instanceof Response) return defaults;
+    const name = inputString(input, "name");
+    const color = inputString(input, "color");
+    return rpcPass(await rpc("update_calendar", {
+        p_id: id,
+        p_name: contractEmpty(name) ? null : name,
+        p_color: contractEmpty(color) ? null : color,
+        p_widget: inputBool(input, "widget"),
+        p_dashboard: inputBool(input, "dashboard"),
+        p_defaults: defaults,
+    }, token));
+};
+
+// GET /calendar/type (0056, ruta aditiva sin equivalente PHP): catálogo de tipos, ordenado por sort.
+export const handleCalendarTypes = async (_req: Request, token: string): Promise<Response> =>
+    json(await selectRows("calendar_type", "select=code,name,icon,color,defaults,fields,sort&order=sort.asc", token));
 
 // DELETE /calendar/delete (CalendarDelete.php): M + owner (desviación Q5)
 export const handleCalendarDelete = async (req: Request, token: string): Promise<Response> => {

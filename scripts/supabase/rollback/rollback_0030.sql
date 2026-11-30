@@ -8,6 +8,17 @@
 
 begin;
 
+-- Guarda LIFO (calendario-tipos-base): con 0056 aplicada, este rollback dejaría las firmas de 0056 junto a
+-- las de 0029 (llamadas por nombre ambiguas) y borraría end_date bajo get_events de 0056. Revertir antes 0056.
+do $$
+begin
+    if to_regclass('public.calendar_type') is not null
+       or exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
+                   and proname in ('create_event', 'update_event') and 'p_recurrence' = any(proargnames)) then
+        raise exception 'rollback_0030: 0056 está aplicada; revertir antes 0056 (rollback_0056.sql, orden LIFO)';
+    end if;
+end $$;
+
 drop function if exists create_event(bigint, text, text, integer, jsonb, text);
 drop function if exists update_event(bigint, text, text, integer, jsonb, text, text, boolean);
 

@@ -468,6 +468,10 @@ begin
         or app_user_id in (990001, 990002, 990003, 990004, 990010, 990011)
         or home_id in (select id from home where name like 'Hogar de V5j-%');
     delete from audit_log where home_id in (990001, 990002, 990011);
+    -- 0056 (D4): calendario «Cumpleaños» de los hogares personales V5j (replica: sin cascadas)
+    delete from calendar_user where calendar_id in (select c.id from calendar c join home h on h.id = c.home_id
+                                                    where h.name like 'Hogar de V5j-%');
+    delete from calendar where home_id in (select id from home where name like 'Hogar de V5j-%');
     delete from home where id in (990001, 990002, 990011) or name like 'Hogar de V5j-%';
     delete from app_user where id in (990001, 990002, 990003, 990004, 990010, 990011)
         or email like 'v5j-%@check.homita.example';

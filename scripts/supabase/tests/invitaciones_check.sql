@@ -74,6 +74,10 @@ begin
     delete from home_member where created_by = any (v_res) or app_user_id = any (v_res);
     update app_user set default_home_id = null where id = any (v_res);
     delete from home_membership where app_user_id = any (v_res);
+    -- 0056 (D4): calendario «Cumpleaños» de los hogares personales (sin cascadas si corre en replica)
+    delete from calendar_user where calendar_id in (select id from calendar where home_id in
+        (select id from home where created_by = any (v_res)));
+    delete from calendar where home_id in (select id from home where created_by = any (v_res));
     delete from home where created_by = any (v_res);
     delete from app_user where id = any (v_res);
     delete from audit_log where home_id between 997101 and 997103;
@@ -244,6 +248,8 @@ begin
           and tablename not in ('food', 'recipe', 'recipe_ingredient')
           -- 0045 (menus-compra) añade la policy SELECT de shopping_item; la cubre shopping_check SH10
           and tablename <> 'shopping_item'
+          -- 0056 (calendario-tipos-base) añade la policy SELECT de calendar_type; la cubre calendar_types_check CT1-CT2
+          and tablename <> 'calendar_type'
           -- 0039 (ocultar-completadas-3-dias) redefine task.task_select con el predicado de ocultas;
           -- la cubre task_hidden_check H12. Baseline de las otras 14 (15 de 0021 menos task_select).
           and not (tablename = 'task' and policyname = 'task_select'))

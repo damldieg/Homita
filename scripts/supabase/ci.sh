@@ -30,6 +30,10 @@
 #      task_hidden_rollback_guard_check G39-1 (guarda LIFO de rollback_0038 con 0039 aplicada),
 #      contract_check.py (502 + prioridad + ocultas + orden de listas) y cross_tenant_check.py (incluye el bloque MCP:
 #      tokens OAuth reales de A y B contra la Edge mcp, aislamiento entre hogares y 401 sin token / con JWT de sesión).
+#   5-0056. calendar_types_check CT1-CT13/CT7c/CT-arity/CT-compat, calendar_occurrences_check OC1-OC14 y
+#      calendar_alarm_check AL1-AL8b (0056, calendario-tipos-base) en el paso 5; tras contract y cross_tenant, ida y
+#      vuelta 0056: guardas GCT1-GCT2 (rollback_0030/0027 con 0056 aplicada), rollback_0056 (RCT1-RCT5),
+#      reaplicación (RACT1-RACT2, CT14), CT/OC/AL otra vez y contract_check completo.
 #   5c. Ida y vuelta 0048 → rollback_0048_menus_kito → [rollbacks de 0047, 0046, 0045 y 0044] → 0048 (kito-menus): RK1-RK3 y, tras
 #      reaplicar, RK4 y kito_menus_check MK1-MK7 otra vez (MK1-MK7 también corre en el paso 5). La más exterior de menús (LIFO).
 #   5-0047. recetas_seed.py --check, seed de recetas precargadas (dos cargas, la segunda INSERT 0 0), recetas_precargadas_check
@@ -229,6 +233,14 @@ run "deno test api recipes" deno-test-api-recipes env NO_COLOR=1 deno test --no-
 expect_log "deno test api recipes" deno-test-api-recipes '^ok \| [0-9]+ passed \| 0 failed'
 run "deno test api shopping" deno-test-api-shopping env NO_COLOR=1 deno test --no-prompt --allow-env --allow-read "$API_FN/tests/shopping_test.ts"
 expect_log "deno test api shopping" deno-test-api-shopping '^ok \| [0-9]+ passed \| 0 failed'
+# calendario-tipos-base (0056): validaciones de las claves nuevas y mapeo de calendar/* y event/* (fetch falso);
+# events_end_date_test (0030) entra aquí porque 0056 toca las mismas rutas.
+run "deno test api calendar types" deno-test-api-cal-types env NO_COLOR=1 deno test --no-prompt --allow-env "$API_FN/tests/calendar_types_test.ts"
+expect_log "deno test api calendar types" deno-test-api-cal-types '^ok \| [0-9]+ passed \| 0 failed'
+run "deno test api events types" deno-test-api-ev-types env NO_COLOR=1 deno test --no-prompt --allow-env "$API_FN/tests/events_types_test.ts"
+expect_log "deno test api events types" deno-test-api-ev-types '^ok \| [0-9]+ passed \| 0 failed'
+run "deno test api events end_date" deno-test-api-ev-end env NO_COLOR=1 deno test --no-prompt --allow-env "$API_FN/tests/events_end_date_test.ts"
+expect_log "deno test api events end_date" deno-test-api-ev-end '^ok \| [0-9]+ passed \| 0 failed'
 run "deno check api" deno-check-api env NO_COLOR=1 deno check "$API_FN/index.ts"
 
 run "SQL invitaciones_check" sql-invitaciones sql "$HERE/scripts/supabase/tests/invitaciones_check.sql"
@@ -247,6 +259,19 @@ run "SQL permisos_matriz_check" sql-permisos-matriz sql "$HERE/scripts/supabase/
 # M1, M1b, M2..M27 y M8b (29 avisos): el cierre ([^0-9a-z]|$) evita que M1 case con M10 o M1b.
 m_pat=("ok M1([^0-9a-z]|\$)" "ok M1b([^0-9a-z]|\$)" "ok M8b([^0-9a-z]|\$)"); for i in $(seq 2 27); do m_pat+=("ok M$i([^0-9a-z]|\$)"); done
 expect_log "SQL permisos_matriz_check" sql-permisos-matriz "${m_pat[@]}"
+
+# 0056 (calendario-tipos-base): catálogo de tipos, calendarios con tipo/defaults/share, D4, aridad vieja y CT-compat
+# (aviso efectivo = event_user.alarm en calendarios general sin defaults, sobre los datos de la semilla);
+# ocurrencias de series en get_events; aviso efectivo y «sin aviso».
+ct_pat=('ok CT-arity' 'ok CT-compat' 'ok CT-clean' "ok CT7b([^0-9a-z]|\$)" "ok CT7c([^0-9a-z]|\$)"); for i in $(seq 1 13); do ct_pat+=("ok CT$i([^0-9a-z]|\$)"); done
+oc_pat=('ok OC-clean'); for i in $(seq 1 14); do oc_pat+=("ok OC$i([^0-9a-z]|\$)"); done
+al_pat=('ok AL-clean' "ok AL8b([^0-9a-z]|\$)"); for i in $(seq 1 8); do al_pat+=("ok AL$i([^0-9a-z]|\$)"); done
+run "SQL calendar_types_check" sql-calendar-types sql "$HERE/scripts/supabase/tests/calendar_types_check.sql"
+expect_log "SQL calendar_types_check" sql-calendar-types "${ct_pat[@]}"
+run "SQL calendar_occurrences_check" sql-calendar-occurrences sql "$HERE/scripts/supabase/tests/calendar_occurrences_check.sql"
+expect_log "SQL calendar_occurrences_check" sql-calendar-occurrences "${oc_pat[@]}"
+run "SQL calendar_alarm_check" sql-calendar-alarm sql "$HERE/scripts/supabase/tests/calendar_alarm_check.sql"
+expect_log "SQL calendar_alarm_check" sql-calendar-alarm "${al_pat[@]}"
 
 # 0043 (menus-perfil-hogar): perfil de hogar y franjas; defaults, mascotas, RLS entre hogares, matriz menu.*, backfill, bloque C.
 run "SQL meal_profile_check" sql-meal-profile sql "$HERE/scripts/supabase/tests/meal_profile_check.sql"
@@ -462,14 +487,16 @@ expect_log "SQL task_hidden_rollback_guard_check" sql-rbguard0039 'ok G39-1([^0-
     'rollback_0038: 0039 está aplicada'
 
 # contract_check: 502 casos del contrato previo + 30 de prioridad (0037: CASES_PRIORITY) + 32 de ocultas
-# (0039: CASES_HIDDEN) + 17 de orden de listas (0040: CASES_POSITION); en modo CONTRACT_SCHEMA=pre-0039 o
-# pre-0038 (sin el bloque de ocultas), 549; en pre-0037 (BD revertida por rollback_0037) sin el bloque de
-# prioridad, 519. Con CONTRACT_POSITION=0 (esquema sin 0040) se restan los 17 (contract_nopos).
+# (0039: CASES_HIDDEN) + 17 de orden de listas (0040: CASES_POSITION) + 14 de /meal/* (0043) + 26 de tipos
+# de calendario (0056: CASES_TYPES, presentes en los cuatro modos porque 0056 sigue aplicada); en modo
+# CONTRACT_SCHEMA=pre-0039 o pre-0038 (sin el bloque de ocultas), 589; en pre-0037 (BD revertida por
+# rollback_0037) sin el bloque de prioridad, 559. Con CONTRACT_POSITION=0 (esquema sin 0040) se restan los 17
+# (contract_nopos).
 CONTRACT_PY="$HERE/scripts/supabase/contract_check.py"
-contract_full=595
-contract_nopos=578
-contract_pre39=563
-contract_pre=533
+contract_full=621
+contract_nopos=604
+contract_pre39=589
+contract_pre=559
 run "contract_check.py" contract python3 "$CONTRACT_PY"
 expect_log "contract_check.py" contract "^${contract_full}/${contract_full} casos ok"
 
@@ -478,6 +505,37 @@ run "cross_tenant_check.py" cross-tenant python3 "$HERE/scripts/supabase/tests/c
 expected="$(sed -n 's/^EXPECTED_CASES = \([0-9]*\).*/\1/p' "$HERE/scripts/supabase/tests/cross_tenant_check.py")"
 [ -n "$expected" ] || FAILED+=("cross_tenant_check.py (sin EXPECTED_CASES)")
 expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos ok"
+
+# Ida y vuelta 0056 → rollback_0056 → 0056 (calendario-tipos-base), en serie tras el contract y cross_tenant principales y
+# antes del bloque 0055/0050 (ninguna otra ida y vuelta toca estas funciones). Primero las guardas LIFO (GCT1-GCT2:
+# rollback_0030 y rollback_0027 abortan con 0056 aplicada; tienen que correr con 0056 puesta), después el rollback
+# confirmado (RCT1-RCT5: sin tabla ni columnas, md5 y ACL = reset 0001-0055, aridad vieja, segunda ejecución), la
+# reaplicación (RACT1-RACT2 y CT14: 0 calendarios nuevos al aplicar 0056 sobre datos existentes) y otra vez CT/OC/AL
+# y el contract completo. Sin contract sobre el esquema revertido: la Edge nueva lee calendar.type/defaults.
+run "SQL calendar_types_rollback_guard_check" sql-rbguard0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_rollback_guard_check.sql"
+expect_log "SQL calendar_types_rollback_guard_check" sql-rbguard0056 'ok GCT1([^0-9]|$)' 'ok GCT2([^0-9]|$)' \
+    'rollback_0030: 0056 está aplicada' 'rollback_0027: 0056 está aplicada'
+run "SQL calendar_types_rollback_check" sql-rb0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_rollback_check.sql"
+rb56_ok=1
+for i in 1 2 3 4 5; do grep -Eq "ok RCT$i([^0-9]|\$)" "$OUT/sql-rb0056.log" || rb56_ok=0; done
+expect_log "SQL calendar_types_rollback_check" sql-rb0056 'ok RCT1([^0-9]|$)' 'ok RCT2([^0-9]|$)' 'ok RCT3([^0-9]|$)' 'ok RCT4([^0-9]|$)' 'ok RCT5([^0-9]|$)'
+if [ "$rb56_ok" = 1 ]; then
+    run "SQL calendar_types_reapply_check" sql-ra0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_reapply_check.sql"
+    expect_log "SQL calendar_types_reapply_check" sql-ra0056 'ok RACT1([^0-9]|$)' 'ok RACT2([^0-9]|$)' 'ok CT14([^0-9]|$)'
+    sleep 1 # notify pgrst de 0056 antes de contract_check
+    run "SQL calendar_types_check (tras reaplicar 0056)" sql-ra0056-ct sql "$HERE/scripts/supabase/tests/calendar_types_check.sql"
+    expect_log "SQL calendar_types_check (tras reaplicar 0056)" sql-ra0056-ct "${ct_pat[@]}"
+    run "SQL calendar_occurrences_check (tras reaplicar 0056)" sql-ra0056-oc sql "$HERE/scripts/supabase/tests/calendar_occurrences_check.sql"
+    expect_log "SQL calendar_occurrences_check (tras reaplicar 0056)" sql-ra0056-oc "${oc_pat[@]}"
+    run "SQL calendar_alarm_check (tras reaplicar 0056)" sql-ra0056-al sql "$HERE/scripts/supabase/tests/calendar_alarm_check.sql"
+    expect_log "SQL calendar_alarm_check (tras reaplicar 0056)" sql-ra0056-al "${al_pat[@]}"
+    run "SQL limpieza de client_request huérfanas (tras reaplicar 0056)" sql-ra0056-crclean "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
+        "delete from client_request cr where cr.kind = 'task' and not exists (select 1 from task t where t.id = cr.resource_id)"
+    run "contract_check.py (tras reaplicar 0056)" sql-ra0056-contract python3 "$CONTRACT_PY"
+    expect_log "contract_check.py (tras reaplicar 0056)" sql-ra0056-contract "^${contract_full}/${contract_full} casos ok"
+else
+    FAILED+=("ida y vuelta 0056 (rollback_0056 no quedó en verde; no se reaplica 0056: la BD local queda a medias, repetir ci.sh)")
+fi
 
 # 0055 (compra de pantalla) depende de 0050: se revierte antes que su rollback y se reaplica tras su reaplicación final.
 run "SQL 0055 rollback (LIFO antes de 0050)" sql-rb0055-b sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
@@ -855,4 +913,4 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
     exit 1
 fi
 echo
-echo "ci.sh: todo ok (deno check/test procesar-feedback y asistente; SQL incl. invitaciones N1-N22, K1-K8, client_request C1-C9, assistant_usage U1-U7, task_priority P1-P10, task_person_access A1-A9, get_persons GP1-GP4, task_hidden H1-H12, task_list_position TP1-TP8, meal_profile MP1-MP11, menu_semana MS1-MS17, guardas de rollback G0-G3, G38-1 y G39-1, feedback B1-B8 y F1-F12; contract_check ${contract_full}/${contract_full}, cross_tenant ${expected}/${expected}; ida y vuelta 0039 → rollback → [0038 → rollback → (0037 → rollback → (0035 → rollback → 0035) → 0037) → 0038] → 0039 con RBH1-5, contract pre-0039 ${contract_pre39}/${contract_pre39}, RB38-1..5, PR1-PR4, contract pre-0037 ${contract_pre}/${contract_pre}, RB1-RB4, guarda 0030 E0-E2, RA1-RA2, PA1-PA3, P1-P10, C1-C9, RA38-1, A1-A9, GP1-GP4, RAH1-3 y H1-H12; ida y vuelta 0040 con TR1-TR3, contract ${contract_nopos}/${contract_nopos} sin position, TA1-TA2 y TP1-TP8; ida y vuelta 0047 (la más externa) con RR1-RR3, RA5 y RP1-RP5; ida y vuelta 0045 (anidada en la de 0044) con RS1-RS4 y SH1-SH11; ida y vuelta 0044 con RM4-RM6, RA3-RA4 y MS1-MS17; shopping_check SH1-SH11; ida y vuelta 0043 con RM1-RM3, RA1-RA2 y MP1-MP11; meal_profile_countries_check MC1-MC5; ida y vuelta 0046 con RC1-RC4)"
+echo "ci.sh: todo ok (deno check/test procesar-feedback y asistente, deno test api calendar/events types; SQL incl. calendar_types CT1-CT14 y CT7c, OC1-OC14 y AL1-AL8b con ida y vuelta 0056 (GCT1-GCT2, RCT1-RCT5, RACT1-RACT2), invitaciones N1-N22, K1-K8, client_request C1-C9, assistant_usage U1-U7, task_priority P1-P10, task_person_access A1-A9, get_persons GP1-GP4, task_hidden H1-H12, task_list_position TP1-TP8, meal_profile MP1-MP11, menu_semana MS1-MS17, guardas de rollback G0-G3, G38-1 y G39-1, feedback B1-B8 y F1-F12; contract_check ${contract_full}/${contract_full}, cross_tenant ${expected}/${expected}; ida y vuelta 0039 → rollback → [0038 → rollback → (0037 → rollback → (0035 → rollback → 0035) → 0037) → 0038] → 0039 con RBH1-5, contract pre-0039 ${contract_pre39}/${contract_pre39}, RB38-1..5, PR1-PR4, contract pre-0037 ${contract_pre}/${contract_pre}, RB1-RB4, guarda 0030 E0-E2, RA1-RA2, PA1-PA3, P1-P10, C1-C9, RA38-1, A1-A9, GP1-GP4, RAH1-3 y H1-H12; ida y vuelta 0040 con TR1-TR3, contract ${contract_nopos}/${contract_nopos} sin position, TA1-TA2 y TP1-TP8; ida y vuelta 0047 (la más externa) con RR1-RR3, RA5 y RP1-RP5; ida y vuelta 0045 (anidada en la de 0044) con RS1-RS4 y SH1-SH11; ida y vuelta 0044 con RM4-RM6, RA3-RA4 y MS1-MS17; shopping_check SH1-SH11; ida y vuelta 0043 con RM1-RM3, RA1-RA2 y MP1-MP11; meal_profile_countries_check MC1-MC5; ida y vuelta 0046 con RC1-RC4)"

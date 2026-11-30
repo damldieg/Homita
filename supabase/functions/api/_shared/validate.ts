@@ -2,7 +2,9 @@
 // personIdsOf, que consulta get_persons para la visibilidad (Person::validateIds).
 import { getInput, type ContractInput } from "./contract.ts";
 import {
-    errAlarmInvalid, errClientRequestIdInvalid, errEventEndDate, errInvalidDueAt, errInvalidPriority, errFeedbackInvalid, errEventEndDateRange, errPersonIdsIds, errPersonIdsList, errPersonInvalid,
+    errAlarmInvalid, errAlarmOffWithAlarm, errInvalidAlarmOff, errInvalidAllDay, errInvalidCalendarType,
+    errInvalidDefaults, errInvalidDetails, errInvalidNotes, errInvalidRecurrence, errInvalidRecurrenceUntil,
+    errInvalidShare, errRecurrenceUntilRange, errClientRequestIdInvalid, errEventEndDate, errInvalidDueAt, errInvalidPriority, errFeedbackInvalid, errEventEndDateRange, errPersonIdsIds, errPersonIdsList, errPersonInvalid,
     errRoutineActive, errRoutineDate, errRoutineDateRange, errRoutineDaysRange, errRoutineDaysRequired,
     errRoutineFrequency, errRoutineInterval, errRoutineTime, errRoutineTitleRequired,
 } from "./errors.ts";
@@ -81,6 +83,120 @@ export const validateEventEndDate = (input: ContractInput, dateAt: string | null
     }
     if (dateAt !== null && raw < dateAt.slice(0, 10)) return { err: errEventEndDateRange() };
     return { present, value: raw };
+};
+
+// ── calendario-tipos-base (0056): claves nuevas de event/* y calendar/* ──
+// Patrón de priorityOf/dueAtOf: clave ausente → undefined (el parámetro NO se envía a la RPC, así un cliente
+// que no conoce las claves ve el mismo contrato y la BD sin 0056 no recibe parámetros desconocidos). Las de
+// update que distinguen «borrar» de «conservar» devuelven { present, value }. La RPC repite las comprobaciones.
+
+// Valor presente en el body (también null): `key in input`.
+export type Present<T> = { present: boolean; value: T };
+
+// all_day: booleano JSON o 0/1; null o ausente → undefined (create: default del tipo; update: conserva).
+export const allDayOf = (input: ContractInput): boolean | undefined | Response => {
+    const v = getInput(input, "all_day");
+    if (v === null) return undefined;
+    if (typeof v === "boolean") return v;
+    if (v === 0 || v === 1) return v === 1;
+    return errInvalidAllDay();
+};
+
+export const RECURRENCES = ["yearly", "monthly"] as const;
+
+// recurrence: 'yearly' | 'monthly'; null o '' → '' (= sin repetición explícita); ausente → undefined
+// (create: default del tipo; update: conserva).
+export const recurrenceOf = (input: ContractInput): string | undefined | Response => {
+    if (!("recurrence" in input)) return undefined;
+    const v = input.recurrence;
+    if (v === null || v === "") return "";
+    if (typeof v !== "string" || !(RECURRENCES as readonly string[]).includes(v)) return errInvalidRecurrence();
+    return v;
+};
+
+// recurrence_until: 'YYYY-MM-DD' real (ida y vuelta), no anterior al día de `dateAt`; null/'' = sin límite.
+export const recurrenceUntilOf = (
+    input: ContractInput,
+    dateAt: string | null,
+): Present<string | null> | Response => {
+    const present = "recurrence_until" in input;
+    const raw = getInput(input, "recurrence_until");
+    if (raw === null || raw === "") return { present, value: null };
+    if (typeof raw !== "string" || !DATE_RE.test(raw)) return errInvalidRecurrenceUntil();
+    const parsed = new Date(raw + "T00:00:00Z");
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) return errInvalidRecurrenceUntil();
+    if (dateAt !== null && raw < dateAt.slice(0, 10)) return errRecurrenceUntilRange();
+    return { present, value: raw };
+};
+
+export const NOTES_MAX = 2000;
+
+// notes: string ≤ 2000 (UTF-16, como char_length para BMP); null/'' → null (borra en update).
+export const notesOf = (input: ContractInput): Present<string | null> | Response => {
+    const present = "notes" in input;
+    const v = getInput(input, "notes");
+    if (v === null || v === "") return { present, value: null };
+    if (typeof v !== "string" || [...v].length > NOTES_MAX) return errInvalidNotes();
+    return { present, value: v };
+};
+
+export const DETAILS_MAX_BYTES = 4096;
+
+// details: objeto (no array) de ≤ 4096 bytes serializado; null → {}; ausente → undefined. Las claves del
+// tipo (obligatorias, persona del hogar, año) las valida la RPC (fn_validate_event_details).
+export const detailsOf = (input: ContractInput): Record<string, unknown> | undefined | Response => {
+    if (!("details" in input)) return undefined;
+    const v = input.details;
+    if (v === null) return {};
+    if (typeof v !== "object" || Array.isArray(v)) return errInvalidDetails();
+    if (new TextEncoder().encode(JSON.stringify(v)).length > DETAILS_MAX_BYTES) return errInvalidDetails();
+    return v as Record<string, unknown>;
+};
+
+// event_alarm (aviso del evento, compartido): int ≥ 0 o null (null en update = quitarlo); ausente = no tocar.
+export const eventAlarmOf = (input: ContractInput): Present<number | null> | Response => {
+    const present = "event_alarm" in input;
+    const v = getInput(input, "event_alarm");
+    if (v === null) return { present, value: null };
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 2147483647) return { present, value: v };
+    return errAlarmInvalid();
+};
+
+// alarm_off («sin aviso» propio): booleano JSON o 0/1; ausente o null → undefined. Con `alarm` no nulo → 400.
+export const alarmOffOf = (input: ContractInput, alarm: number | null): boolean | undefined | Response => {
+    const v = getInput(input, "alarm_off");
+    if (v === null) return undefined;
+    let off: boolean;
+    if (typeof v === "boolean") off = v;
+    else if (v === 0 || v === 1) off = v === 1;
+    else return errInvalidAlarmOff();
+    if (off && alarm !== null) return errAlarmOffWithAlarm();
+    return off;
+};
+
+// type de calendar/create: string no vacío ≤ 32 (la RPC comprueba que exista); ausente o null → undefined.
+export const calendarTypeOf = (input: ContractInput): string | undefined | Response => {
+    const v = getInput(input, "type");
+    if (v === null) return undefined;
+    if (typeof v !== "string" || v.trim() === "" || v.length > 32) return errInvalidCalendarType();
+    return v;
+};
+
+// share de calendar/create: 'home' (todas las cuentas del hogar con edición); null/'' o ausente → undefined.
+export const shareOf = (input: ContractInput): "home" | undefined | Response => {
+    const v = getInput(input, "share");
+    if (v === null || v === "") return undefined;
+    if (v !== "home") return errInvalidShare();
+    return "home";
+};
+
+// defaults de calendar/update: objeto (no array); el detalle de claves lo valida la RPC
+// (fn_validate_calendar_defaults). Ausente → undefined (PATCH /calendar/update como siempre).
+export const calendarDefaultsOf = (input: ContractInput): Record<string, unknown> | undefined | Response => {
+    if (!("defaults" in input)) return undefined;
+    const v = input.defaults;
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return errInvalidDefaults();
+    return v as Record<string, unknown>;
 };
 
 export type RoutineValues = {
