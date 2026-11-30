@@ -10,13 +10,9 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.dld.homita.dashboard.data.CurrentSlot
 import com.dld.homita.dashboard.data.MealsTodayState
-import kotlinx.coroutines.delay
-import java.time.Instant
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +51,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +68,7 @@ import com.dld.homita.dashboard.data.ShoppingWebItem
 import com.dld.homita.dashboard.ui.theme.Palette
 import com.dld.homita.dashboard.ui.theme.Type
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -84,7 +83,7 @@ private enum class MenuView { Week, Shopping }
 @Composable
 fun MenuScreen(state: UiState, onShift: (Int) -> Unit, onToggleShopping: (ShoppingWebItem) -> Unit) {
     var view by rememberSaveable { mutableStateOf(MenuView.Week) }
-    val current = MealWeekGrid.weekStartOf(LocalDate.now(), state.weekStartDay)
+    val current = MealWeekGrid.weekStartOf(state.now.toLocalDate(), state.weekStartDay)
     val monday = state.mealWeekStart ?: current
     val days = MealWeekGrid.days(monday)
     Column(
@@ -93,7 +92,7 @@ fun MenuScreen(state: UiState, onShift: (Int) -> Unit, onToggleShopping: (Shoppi
     ) {
         Header(view, { view = it }, state, days, current, onShift)
         when (view) {
-            MenuView.Week -> WeekPanel(state, days, Modifier.fillMaxWidth().weight(1f))
+            MenuView.Week -> WeekPanel(state, days, state.now, Modifier.fillMaxWidth().weight(1f))
             MenuView.Shopping -> ShoppingView(state, onToggleShopping, Modifier.fillMaxWidth().weight(1f))
         }
     }
@@ -109,18 +108,27 @@ private fun Header(
     current: LocalDate,
     onShift: (Int) -> Unit
 ) {
-    val pending = ShoppingSections.summary(state.shopping?.items.orEmpty()).pending
+    val pending = ShoppingSections.summary(
+        ShoppingSections.withOverlay(state.shopping?.items.orEmpty(), ShoppingSections.overlay(state.shoppingQueued, state.shoppingPending))
+    ).pending
     val week = view == MenuView.Week
     val weeksAway = ChronoUnit.WEEKS.between(days.first(), current).toInt()
     val offset = -weeksAway
     Row(Modifier.fillMaxWidth().height(84.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text("Menú", style = Type.Title.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+        // Título y subtítulo en la misma fila, alineados por la línea base; el subtítulo cede con elipsis.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text(
+                "Menú",
+                style = Type.Title.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline()
+            )
             Text(
                 if (week) weekRange(days.first()) else "Compra del hogar",
                 style = Type.Body.copy(color = Palette.InkSoft),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).alignByBaseline()
             )
         }
         if (week && weeksAway != 0) {
@@ -144,7 +152,7 @@ private fun Header(
 
 /** Panel de la semana: las tarjetas de día, o el estado (cargando, error, borrador, sin plan). */
 @Composable
-private fun WeekPanel(state: UiState, days: List<LocalDate>, modifier: Modifier) {
+private fun WeekPanel(state: UiState, days: List<LocalDate>, now: LocalDateTime, modifier: Modifier) {
     val plan = state.mealWeek
     val items = plan?.items.orEmpty()
     when {
@@ -152,7 +160,7 @@ private fun WeekPanel(state: UiState, days: List<LocalDate>, modifier: Modifier)
         plan == null -> WeekState(Icons.Outlined.Restaurant, Palette.Sage, "Cargando el menú…", "", modifier)
         plan.status == "draft" -> WeekState(Icons.Outlined.Restaurant, Palette.Sage, "El menú de esta semana está en preparación", "Aparecerá aquí cuando se acepte en la app.", modifier)
         items.isEmpty() -> WeekState(Icons.Outlined.Restaurant, Palette.Sage, "Sin menú esta semana", "Planifícalo desde la app Homita.", modifier)
-        else -> WeekTable(days, MealWeekGrid.visibleSlots(items, state.enabledSlots), items, state.slotTimes, modifier)
+        else -> WeekTable(days, MealWeekGrid.visibleSlots(items, state.enabledSlots), items, state.slotTimes, now, modifier)
     }
 }
 
@@ -182,17 +190,11 @@ private fun WeekTable(
     slots: List<String>,
     items: List<MealPlanWeekItem>,
     slotTimes: Map<String, String>,
+    now: LocalDateTime,
     modifier: Modifier
 ) {
-    // La franja actual se recalcula cada medio minuto para que «AHORA» y «PRÓXIMA» sigan la hora.
-    var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            now = Instant.now()
-        }
-    }
-    val today = LocalDate.now()
+    // La hora viene del reloj de referencia (`state.now`): «Hoy», el anillo y «AHORA/PRÓXIMA» siguen la misma hora que el resto.
+    val today = now.toLocalDate()
     val current = MealWeekGrid.currentSlot(slotTimes, slots, days, now)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.width(150.dp).fillMaxHeight()) {
@@ -261,19 +263,26 @@ private fun MealCell(cellItems: List<MealPlanWeekItem>, text: String?, current: 
         Column(Modifier.weight(1f).fillMaxHeight().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (current != null) {
                 Text(
-                    if (current.ongoing) "AHORA" else "PRÓXIMA · ${current.time}",
+                    // «PRÓXIMA» y la hora en dos líneas: nunca se corta con elipsis.
+                    if (current.ongoing) "AHORA" else "PRÓXIMA\n${current.time}",
                     style = Type.Label.copy(color = Palette.Sage),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
             val weight = if (current != null) FontWeight.SemiBold else FontWeight.Medium
-            val dish = Type.Body.copy(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = weight)
+            // Los platos parten palabras largas con guion («champiñones») en vez de cortarlas sin más.
+            val dish = Type.Body.copy(
+                fontSize = 30.sp,
+                lineHeight = 38.sp,
+                fontWeight = weight,
+                hyphens = Hyphens.Auto,
+                lineBreak = LineBreak.Paragraph
+            )
             when {
                 text == null -> Text("Sin plan", style = Type.Small.copy(color = Palette.InkMuted), maxLines = 1)
-                kind == "eat_out" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                kind == "eat_out" -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Outlined.Restaurant, contentDescription = null, tint = Palette.Sage, modifier = Modifier.size(30.dp))
-                    Text("Comen fuera", style = dish.copy(color = Palette.Sage), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Comen fuera", style = dish.copy(color = Palette.Sage), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 kind == "leftovers" -> {
                     Text(
@@ -295,6 +304,10 @@ private fun MealCell(cellItems: List<MealPlanWeekItem>, text: String?, current: 
 private val PendingRowHeight = 88.dp
 private val DoneCellHeight = 64.dp
 private val DoneGap = 8.dp
+
+/** Filas de comprados que se pintan como máximo, y alto de lo que va sobre la rejilla (línea, rótulo y pista). */
+private const val DoneMaxRows = 3
+private val DoneHeaderHeight = 84.dp
 
 /** Vista de compra: la lista (pendientes arriba, comprados en rejilla abajo) a 2/3 y el resumen a 1/3. */
 @Composable
@@ -344,22 +357,23 @@ private fun ShoppingList(parts: ShoppingSections.Partition, onToggle: (ShoppingW
         val columns = ShoppingSections.pendingColumns(pending.size)
         val layout = pendingLayout(pending, columns)
         val labelHeight = 44.dp
-        // Alto que pide la lista de pendientes: rótulo, filas y rótulos de sección de la columna más alta.
-        val need = labelHeight + (layout.maxOfOrNull { col -> PendingRowHeight * col.sumOf { it.second.size } + labelHeight * col.count { it.first != null } } ?: 0.dp)
-        val pendingHeight = when {
-            done.isEmpty() -> total
-            pending.isEmpty() -> minOf(total * 0.5f, 280.dp)
-            else -> minOf(need, total * 0.6f)
+        // Comprados a su alto natural, con tope de 3 filas de celdas o el 40 % del alto (lo menor); lo demás es «+K más».
+        // Los pendientes ocupan el resto y se desplazan si no caben.
+        val doneHeight = if (done.isEmpty()) 0.dp else {
+            val naturalRows = (done.size + 2) / 3
+            val rows = minOf(naturalRows, DoneMaxRows)
+            val natural = DoneHeaderHeight + DoneCellHeight * rows + DoneGap * (rows - 1)
+            minOf(natural, total * 0.4f).coerceAtLeast(DoneHeaderHeight + DoneCellHeight)
         }
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxWidth().height(pendingHeight)) {
+            Column(Modifier.fillMaxWidth().weight(1f)) {
                 if (pending.isEmpty()) {
                     EmptyState(Icons.Outlined.TaskAlt, Palette.Sage, "Todo comprado", "", Modifier.fillMaxSize())
                 } else {
                     SectionLabel("Por comprar · ${pending.size}", Modifier.height(labelHeight))
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         layout.forEach { col ->
-                            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                            Column(Modifier.weight(1f).fillMaxHeight().fadingScroll(rememberScrollState(), edge = 32.dp)) {
                                 col.forEach { (section, group) ->
                                     section?.let { SectionLabel(ShoppingSections.title(it), Modifier.height(labelHeight).padding(top = 8.dp)) }
                                     group.forEach { PendingRow(it, onToggle) }
@@ -369,7 +383,7 @@ private fun ShoppingList(parts: ShoppingSections.Partition, onToggle: (ShoppingW
                     }
                 }
             }
-            if (done.isNotEmpty()) DoneGrid(done, onToggle, Modifier.fillMaxWidth().weight(1f))
+            if (done.isNotEmpty()) DoneGrid(done, onToggle, Modifier.fillMaxWidth().height(doneHeight))
         }
     }
 }
@@ -389,7 +403,7 @@ private fun PendingRow(item: ShoppingWebItem, onToggle: (ShoppingWebItem) -> Uni
             }
         }
         ShoppingSections.quantity(item)?.let {
-            Text(it, style = Type.Body.copy(color = Palette.InkSoft), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
+            Text(it, style = Type.Body.copy(color = Palette.InkSoft), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp, end = 8.dp))
         }
     }
 }

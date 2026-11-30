@@ -95,13 +95,12 @@ class MealWeekGridTest {
         assertEquals("", MealWeekGrid.stripLeftovers("Sobras de "))
     }
 
-    private val madrid = java.time.ZoneId.of("Europe/Madrid")
     private val week = MealWeekGrid.days(monday)
     private val times = mapOf("breakfast" to "08:00", "lunch" to "14:00", "dinner" to "21:00")
     private val slots = listOf("breakfast", "lunch", "dinner")
 
     private fun current(day: LocalDate, time: String, t: Map<String, String> = times) =
-        MealWeekGrid.currentSlot(t, slots, week, day.atTime(java.time.LocalTime.parse(time)).atZone(madrid).toInstant(), madrid)
+        MealWeekGrid.currentSlot(t, slots, week, day.atTime(java.time.LocalTime.parse(time)))
 
     @Test
     fun antesDeLaPrimeraFranjaEsLaPrimeraProxima() {
@@ -128,6 +127,19 @@ class MealWeekGridTest {
         assertEquals("dinner", current(monday, "21:20")!!.slot)
         assertEquals(true, current(monday, "21:20")!!.ongoing)
         assertNull(current(monday, "22:30"))
+    }
+
+    @Test
+    fun cualquierFranjaRecienEmpezadaEsAhora() {
+        val a = current(monday, "14:20")!!
+        assertEquals("lunch", a.slot)
+        assertEquals(true, a.ongoing)
+        val b = current(monday, "21:20")!!
+        assertEquals("dinner", b.slot)
+        assertEquals(true, b.ongoing)
+        val c = current(monday, "14:31")!!
+        assertEquals("dinner", c.slot)
+        assertEquals(false, c.ongoing)
     }
 
     @Test

@@ -344,7 +344,7 @@ fun PersonChips(persons: List<Person>?, modifier: Modifier = Modifier) {
                     .padding(horizontal = 14.dp, vertical = 5.dp)
             ) {
                 Dot(color, 12)
-                Text(person.name, style = Type.Tiny.copy(color = Palette.Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(person.name, style = Type.Small.copy(color = Palette.Ink, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -448,7 +448,7 @@ private fun UpcomingDaysCard(state: UiState, lastTouch: Long, modifier: Modifier
     val events = upcomingWindowEvents(state.shownContent?.events.orEmpty(), state.now.toLocalDate())
     val firstOfDay = events.distinctBy { it.at.toLocalDate() }
     Card(modifier) {
-        CardHeader("Próximas dos semanas", Icons.Outlined.Event, Palette.Rain, count = events.size)
+        CardHeader("Próximas dos semanas", Icons.Outlined.Event, Palette.Rain)
         if (events.isEmpty()) {
             EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, "Nada en las próximas dos semanas", "Sin eventos hasta dentro de 14 días", Modifier.weight(1f).fillMaxWidth())
             return@Card

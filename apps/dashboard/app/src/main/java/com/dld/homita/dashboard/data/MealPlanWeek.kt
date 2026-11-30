@@ -2,10 +2,9 @@ package com.dld.homita.dashboard.data
 
 import java.math.BigDecimal
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 
@@ -105,22 +104,22 @@ object MealWeekGrid {
     /** Quita «Sobras de » solo si el título empieza así (sin distinguir mayúsculas); puede quedar vacío. */
     fun stripLeftovers(title: String): String = title.trim().replace(LEFTOVERS_PREFIX, "")
 
-    /** Minutos tras la hora de la última franja en los que aún se considera «AHORA» si no queda otra. */
+    /** Minutos tras la hora de una franja en los que aún se considera «AHORA». */
     const val ONGOING_WINDOW_MIN = 30L
 
     /**
-     * Franja actual o próxima de hoy (hora del dispositivo): la primera con `time >= ahora` (regla de
-     * [MealsTodayState]); «AHORA» si coincide con el minuto actual o si es la última y empezó hace
-     * ≤ [ONGOING_WINDOW_MIN] min. null si hoy no está en [days], o no queda ninguna franja con hora.
+     * Franja actual o próxima de hoy, con la hora de referencia [now] (la de `ReferenceClock`, no la del sistema).
+     * Regla única para todas las franjas: la última que ya empezó es «AHORA» mientras no hayan pasado más de
+     * [ONGOING_WINDOW_MIN] min desde su hora (se evalúa antes de pasar a la siguiente); si no, la «PRÓXIMA» es la
+     * primera con hora ≥ ahora. null si hoy no está en [days] o no queda ninguna franja con hora.
      */
     fun currentSlot(
         slotTimes: Map<String, String>,
         visibleSlots: List<String>,
         days: List<LocalDate>,
-        now: Instant,
-        zone: ZoneId = ZoneId.systemDefault()
+        now: LocalDateTime
     ): CurrentSlot? {
-        val local = now.atZone(zone).toLocalDateTime().truncatedTo(ChronoUnit.MINUTES)
+        val local = now.truncatedTo(ChronoUnit.MINUTES)
         val today = local.toLocalDate()
         if (today !in days) return null
         val timed = visibleSlots.mapNotNull { slot ->
@@ -129,14 +128,14 @@ object MealWeekGrid {
         }.sortedBy { it.third }
         if (timed.isEmpty()) return null
         val nowTime = local.toLocalTime()
-        val index = MealsTodayState.firstUpcoming(timed.map { it.third }, nowTime)
-        if (index >= 0) {
-            val (slot, text, time) = timed[index]
-            return CurrentSlot(today, slot, text, ongoing = time == nowTime)
+        val started = timed.lastOrNull { it.third <= nowTime }
+        if (started != null && ChronoUnit.MINUTES.between(started.third, nowTime) <= ONGOING_WINDOW_MIN) {
+            return CurrentSlot(today, started.first, started.second, ongoing = true)
         }
-        val (slot, text, time) = timed.last()
-        val minutesPast = ChronoUnit.MINUTES.between(time, nowTime)
-        return if (minutesPast <= ONGOING_WINDOW_MIN) CurrentSlot(today, slot, text, ongoing = true) else null
+        val index = MealsTodayState.firstUpcoming(timed.map { it.third }, nowTime)
+        if (index < 0) return null
+        val (slot, text, _) = timed[index]
+        return CurrentSlot(today, slot, text, ongoing = false)
     }
 }
 

@@ -212,9 +212,12 @@ private fun DashboardContent(
             }
         }
         }
-        // Píldora inferior común: la última tarea marcada o, si no hay, la última compra marcada.
+        // Píldora inferior común. Prioridad: la tarea marcada manda sobre la compra (la tarea no guarda cuándo se marcó,
+        // así que no se puede elegir la más reciente); si no hay tarea, la última compra marcada, con el rótulo según
+        // si el toque la marcó o la devolvió a la lista.
         val undo: Pair<String, () -> Unit>? = state.pending.keys.lastOrNull()?.let { taskId -> "Tarea marcada" to { onUndoTask(taskId) } }
-            ?: state.shoppingPending.values.maxByOrNull { it.createdAt }?.let { _ -> "Compra marcada" to { actions.undoShopping() } }
+            ?: state.shoppingPending.values.maxByOrNull { it.createdAt }
+                ?.let { (if (it.checked) "Compra marcada" else "Devuelto a la lista") to { actions.undoShopping() } }
         undo?.let { (label, onUndo) ->
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
