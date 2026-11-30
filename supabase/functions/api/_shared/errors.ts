@@ -66,6 +66,22 @@ const RPC_STATUS: Record<string, number> = {
     "Display limit reached": 400,
     "Invalid display selection": 400,
     "Invalid display settings": 400,
+    // 0056 (calendario-tipos-base): tipos de calendario, defaults, series, notas, details y «sin aviso».
+    // Los mismos textos salen de la Edge (validate.ts) y de la RPC (defensa ante llamada directa).
+    "Invalid calendar type": 400,
+    "Invalid share": 400,
+    "Invalid defaults": 400,
+    "Invalid details": 400,
+    "Birthday name is required": 400,
+    "Invalid all_day": 400,
+    "Invalid recurrence": 400,
+    "Invalid recurrence until": 400,
+    "Recurrence until cannot be before start date": 400,
+    "Recurring events cannot have an end date": 400,
+    "Routine events cannot have a recurrence": 400,
+    "Invalid notes": 400,
+    "Invalid alarm_off": 400,
+    "Alarm must be null when alarm_off is true": 400,
 };
 
 // Router::error de PHP: InvalidArgumentException → 400; el resto → 500 con el mensaje
@@ -188,6 +204,19 @@ export const errRoutineActive = (): Response => error("Active must be boolean", 
 export const errEventEndDate = (): Response => error("Invalid end date", 400);
 export const errEventEndDateRange = (): Response => error("End date cannot be before start date", 400);
 export const errAlarmInvalid = (): Response => error("Alarm must be nonnegative minutes or null", 400);
+
+// calendario-tipos-base (0056): claves nuevas de event/* y calendar/*; mismos mensajes que la RPC
+export const errInvalidAllDay = (): Response => error("Invalid all_day", 400);
+export const errInvalidRecurrence = (): Response => error("Invalid recurrence", 400);
+export const errInvalidRecurrenceUntil = (): Response => error("Invalid recurrence until", 400);
+export const errRecurrenceUntilRange = (): Response => error("Recurrence until cannot be before start date", 400);
+export const errInvalidNotes = (): Response => error("Invalid notes", 400);
+export const errInvalidDetails = (): Response => error("Invalid details", 400);
+export const errInvalidAlarmOff = (): Response => error("Invalid alarm_off", 400);
+export const errAlarmOffWithAlarm = (): Response => error("Alarm must be null when alarm_off is true", 400);
+export const errInvalidCalendarType = (): Response => error("Invalid calendar type", 400);
+export const errInvalidShare = (): Response => error("Invalid share", 400);
+export const errInvalidDefaults = (): Response => error("Invalid defaults", 400);
 
 // event (Event*.php)
 export const errEventIdRequired = (): Response => error("Event ID is required", 400);

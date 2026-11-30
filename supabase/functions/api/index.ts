@@ -37,7 +37,7 @@ import {
     handleConfig, handleUserAuth, handleUserCreate, handleUserRefresh, handleUserUpdate,
 } from "./usecases/auth.ts";
 import {
-    handleCalendarCreate, handleCalendarDelete, handleCalendarDetail, handleCalendarIndex,
+    handleCalendarCreate, handleCalendarDelete, handleCalendarDetail, handleCalendarIndex, handleCalendarTypes,
     handleCalendarUpdate, handleCalendarUserAccess, handleCalendarUserCreate, handleCalendarUserDelete, handleCalendarUserIndex,
 } from "./usecases/calendars.ts";
 import { handlePersonCreate, handlePersonDelete, handlePersonIndex, handlePersonUpdate } from "./usecases/persons.ts";
@@ -106,6 +106,8 @@ const ROUTES: Record<string, { auth: boolean; home?: boolean; homeContext?: bool
     "POST /calendar/user": { auth: true, handler: (req, t) => handleCalendarUserCreate(req, t) },
     "DELETE /calendar/user": { auth: true, handler: (req, t) => handleCalendarUserDelete(req, t) },
     "PATCH /calendar/user": { auth: true, handler: (req, t) => handleCalendarUserAccess(req, t) },
+    // 0056 (calendario-tipos-base): catálogo de tipos de calendario, ruta aditiva (D-008).
+    "GET /calendar/type": { auth: true, handler: (req, t) => handleCalendarTypes(req, t) },
 
     "GET /person": { auth: true, handler: (req, t) => handlePersonIndex(req, t) },
     "POST /person/create": { auth: true, handler: (req, t) => handlePersonCreate(req, t) },

@@ -9,7 +9,10 @@ import {
     errEventUpdateRequired, errInvalidTimezone, errNotFound500, rpcError, rpcPass,
 } from "../_shared/errors.ts";
 import { appUserRow, materializeRoutines, rpc } from "../_shared/supabase.ts";
-import { personIdsOf, validateAlarm, validateEventEndDate } from "../_shared/validate.ts";
+import {
+    alarmOffOf, allDayOf, detailsOf, eventAlarmOf, notesOf, personIdsOf, recurrenceOf, recurrenceUntilOf,
+    validateAlarm, validateEventEndDate,
+} from "../_shared/validate.ts";
 
 // getFilterString de ModelAbstract: truthy → trim(strval); vacío/'0' → sin filtro
 const filterString = (input: Record<string, unknown>, key: string): string | null => {
@@ -86,21 +89,72 @@ export const handleEventCreate = async (req: Request, token: string): Promise<Re
     if (personIds instanceof Response) return personIds;
 
     if (contractEmpty(calendarId)) return errCalendarIdRequired();
-    if (contractEmpty(text) && (contractEmpty(title) || contractEmpty(dateAt))) return errEventTextOnly();
-    // PHP: $title && $dateAt → manual; si no → Gemini (diferido, Q2)
-    if (contractEmpty(title) || dateAt === null) return errEventTextOnly();
+    if ("details" in input) {
+        // 0056: con `details` el título es opcional (plantilla del tipo, la resuelve la RPC); date_at no.
+        if (dateAt === null) return errEventTextOnly();
+    } else {
+        if (contractEmpty(text) && (contractEmpty(title) || contractEmpty(dateAt))) return errEventTextOnly();
+        // PHP: $title && $dateAt → manual; si no → Gemini (diferido, Q2)
+        if (contractEmpty(title) || dateAt === null) return errEventTextOnly();
+    }
     // end_date opcional (0030): tras los checks PHP de alarm/person_ids/title/date_at
     const endDate = validateEventEndDate(input, dateAt);
     if ("err" in endDate) return endDate.err;
+    const extra = eventExtraArgs(input, dateAt, alarm, false);
+    if (extra instanceof Response) return extra;
 
     return rpcPass(await rpc("create_event", {
         p_calendar_id: calendarId,
-        p_title: title,
+        p_title: contractEmpty(title) ? null : title,
         p_date_at: dateAt,
         p_alarm: alarm,
         p_person_ids: personIds,
         p_end_date: endDate.value,
+        ...extra,
     }, token));
+};
+
+// 0056 (calendario-tipos-base): parámetros de las claves nuevas de event/create y event/update. Solo se
+// añaden si la clave viene en el body (sin ellas, el body de la RPC es el de siempre). En update, las que
+// distinguen borrar de conservar van con su p_*_set.
+const eventExtraArgs = (
+    input: Record<string, unknown>,
+    dateAt: string | null,
+    alarm: number | null,
+    update: boolean,
+): Record<string, unknown> | Response => {
+    const out: Record<string, unknown> = {};
+    const allDay = allDayOf(input);
+    if (allDay instanceof Response) return allDay;
+    if (allDay !== undefined) out.p_all_day = allDay;
+    const recurrence = recurrenceOf(input);
+    if (recurrence instanceof Response) return recurrence;
+    if (recurrence !== undefined) out.p_recurrence = recurrence;
+    const until = recurrenceUntilOf(input, dateAt);
+    if (until instanceof Response) return until;
+    if (until.present) {
+        out.p_recurrence_until = until.value;
+        if (update) out.p_recurrence_until_set = true;
+    }
+    const notes = notesOf(input);
+    if (notes instanceof Response) return notes;
+    if (notes.present) {
+        out.p_notes = notes.value;
+        if (update) out.p_notes_set = true;
+    }
+    const details = detailsOf(input);
+    if (details instanceof Response) return details;
+    if (details !== undefined) out.p_details = details;
+    const eventAlarm = eventAlarmOf(input);
+    if (eventAlarm instanceof Response) return eventAlarm;
+    if (eventAlarm.present) {
+        out.p_event_alarm = eventAlarm.value;
+        if (update) out.p_event_alarm_set = true;
+    }
+    const alarmOff = alarmOffOf(input, alarm);
+    if (alarmOff instanceof Response) return alarmOff;
+    if (alarmOff !== undefined) out.p_alarm_off = alarmOff;
+    return out;
 };
 
 // PATCH /event/update (EventUpdate.php): person_ids → id/title/date_at → M → exception si sesión
@@ -121,10 +175,13 @@ export const handleEventUpdate = async (req: Request, token: string): Promise<Re
     // end_date (0030): clave presente (también null/'') = fijar o borrar; ausente = conservar
     const endDate = validateEventEndDate(input, dateAt);
     if ("err" in endDate) return endDate.err;
+    const extra = eventExtraArgs(input, dateAt, alarm, true);
+    if (extra instanceof Response) return extra;
     return rpcPass(await rpc("update_event", {
         p_id: id, p_title: title, p_date_at: dateAt, p_alarm: alarm,
         p_person_ids: personIds, p_timezone: tz,
         p_end_date: endDate.value, p_end_date_set: endDate.present,
+        ...extra,
     }, token));
 };
 
@@ -149,7 +206,11 @@ export const handleEventAlarm = async (req: Request, token: string): Promise<Res
     const eventId = inputInt(input, "event_id");
     const alarm = inputInt(input, "alarm");
     if (contractEmpty(eventId)) return errEventAlarmIdRequired();
+    // 0056: alarm_off = «sin aviso» propio (alarm null sigue borrando la fila: vuelve a heredar)
+    const alarmOff = alarmOffOf(input, alarm);
+    if (alarmOff instanceof Response) return alarmOff;
     return rpcPass(await rpc("set_event_alarm", {
         p_event_id: eventId, p_alarm: alarm, p_timezone: tz,
+        ...(alarmOff === undefined ? {} : { p_alarm_off: alarmOff }),
     }, token));
 };
