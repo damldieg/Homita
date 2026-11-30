@@ -63,9 +63,7 @@ import com.dld.homita.dashboard.data.Person
 import com.dld.homita.dashboard.data.Task
 import com.dld.homita.dashboard.data.TaskDue
 import com.dld.homita.dashboard.data.TaskPriority
-import com.dld.homita.dashboard.data.TomorrowBlock
 import com.dld.homita.dashboard.data.group
-import com.dld.homita.dashboard.data.tomorrowBlock
 import com.dld.homita.dashboard.data.isDone
 import com.dld.homita.dashboard.data.partitionEvents
 import com.dld.homita.dashboard.data.priorityValue
@@ -91,7 +89,7 @@ private const val MEAL_ROWS = 2
 
 /**
  * Hoy (dashboard-pared-legible): arriba, a alto fijo, la hora y lo siguiente, los avisos agrupados y el tiempo en
- * franja (toca para ver el detalle); abajo, tres columnas iguales: la agenda de hoy (con «Mañana» si queda poco),
+ * franja (toca para ver el detalle); abajo, tres columnas iguales: la agenda de hoy,
  * «Próximas dos semanas» y, a la derecha, «Hoy se come» con las rutinas de hoy.
  */
 @Composable
@@ -300,7 +298,6 @@ private fun AgendaCard(state: UiState, lastTouch: Long, modifier: Modifier) {
     val parts = partitionEvents(state.shownContent?.events.orEmpty(), now, nextUp(state))
     val todays = parts.upcoming.filter { it.at.toLocalDate() == today }
     val remaining = todays.count { !it.at.isBefore(now) } + parts.ongoing.size
-    val tomorrow = tomorrowBlock(state.shownContent?.events.orEmpty(), now, remaining)
     Card(modifier) {
         CardHeader("Hoy", Icons.Outlined.Event, Palette.Rain, count = remaining)
         if (parts.ongoing.isNotEmpty()) OngoingBlock(parts.ongoing)
@@ -310,28 +307,6 @@ private fun AgendaCard(state: UiState, lastTouch: Long, modifier: Modifier) {
             UpcomingList(todays, now, lastTouch, Modifier.weight(1f, fill = false)) { event ->
                 EventRow(event, now)
                 Hairline()
-            }
-        }
-        if (tomorrow != null) TomorrowSection(tomorrow, now)
-    }
-}
-
-/** Bloque tranquilo «MAÑANA» con el primer evento de mañana, o «Sin eventos». */
-@Composable
-private fun TomorrowSection(block: TomorrowBlock, now: LocalDateTime) {
-    val event = block.event
-    Column(
-        Modifier.fillMaxWidth().padding(top = 16.dp).background(Palette.Highlight, RoundedCornerShape(24.dp)).padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        SectionLabel("Mañana")
-        if (event == null) {
-            Text("Sin eventos", style = Type.Body.copy(color = Palette.InkMuted), maxLines = 1)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(event.at.format(HourMinute), style = Type.Small.copy(color = Palette.InkSoft, fontWeight = FontWeight.SemiBold), modifier = Modifier.width(78.dp), maxLines = 1)
-                Text(event.title, style = Type.Body.copy(color = Palette.InkSoft), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                PersonPills(event.persons, Modifier.padding(start = 12.dp))
             }
         }
     }
