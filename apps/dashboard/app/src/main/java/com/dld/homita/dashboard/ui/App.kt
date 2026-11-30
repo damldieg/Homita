@@ -191,7 +191,7 @@ private fun DashboardContent(
                     Page.Calendar -> CalendarScreen(state, onLoadWeek)
                     Page.Weather -> WeatherScreen(state)
                     Page.Tasks -> TasksScreen(state, onToggleTask)
-                    Page.Menu -> MenuScreen(state, actions.shiftMenu, actions.toggleShopping, actions.undoShopping)
+                    Page.Menu -> MenuScreen(state, actions.shiftMenu, actions.toggleShopping)
                     Page.Settings -> SettingsScreen(state, actions, settings)
                 }
             }
@@ -212,7 +212,10 @@ private fun DashboardContent(
             }
         }
         }
-        state.pending.keys.lastOrNull()?.let { taskId ->
+        // Píldora inferior común: la última tarea marcada o, si no hay, la última compra marcada.
+        val undo: Pair<String, () -> Unit>? = state.pending.keys.lastOrNull()?.let { taskId -> "Tarea marcada" to { onUndoTask(taskId) } }
+            ?: state.shoppingPending.values.maxByOrNull { it.createdAt }?.let { _ -> "Compra marcada" to { actions.undoShopping() } }
+        undo?.let { (label, onUndo) ->
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
                     .height(64.dp)
@@ -220,8 +223,8 @@ private fun DashboardContent(
                     .padding(start = 28.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Tarea marcada", style = Type.Small.copy(color = Palette.Card))
-                Box(Modifier.heightIn(min = 64.dp).clickable { onUndoTask(taskId) }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = Type.Small.copy(color = Palette.Card))
+                Box(Modifier.heightIn(min = 64.dp).clickable(onClick = onUndo).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
                     Text("Deshacer", style = Type.Small.copy(color = Palette.Card, fontWeight = FontWeight.SemiBold))
                 }
             }

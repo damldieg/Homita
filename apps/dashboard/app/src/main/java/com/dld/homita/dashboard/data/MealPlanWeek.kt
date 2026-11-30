@@ -150,7 +150,7 @@ data class ShoppingSummary(val pending: Int, val done: Int, val skipped: Int, va
 
 /** Secciones de la compra en el orden de la tienda, con su nombre en español (como la app de control). */
 object ShoppingSections {
-    private val ORDER = listOf(
+    val ORDER = listOf(
         "verdura", "fruta", "carne", "embutido", "pescado", "marisco", "lacteos", "huevos", "legumbres",
         "cereales", "panaderia", "despensa", "aceites", "especias", "bebidas", "congelados", "otros"
     )
@@ -188,6 +188,21 @@ object ShoppingSections {
 
     /** Los que se listan: los «ya lo tengo» solo cuentan en el resumen. */
     fun listed(items: List<ShoppingWebItem>): List<ShoppingWebItem> = items.filter { it.state != "skipped" }
+
+    /** Pendientes y comprados (con el marcado superpuesto aplicado); los «ya lo tengo» quedan fuera. */
+    data class Partition(val pending: List<ShoppingWebItem>, val done: List<ShoppingWebItem>)
+
+    fun partition(items: List<ShoppingWebItem>, overlay: Map<Long, Boolean> = emptyMap()): Partition {
+        val (done, pending) = listed(withOverlay(items, overlay)).partition { isDone(it) }
+        return Partition(pending, done)
+    }
+
+    /** Las secciones solo se rotulan cuando los pendientes caen en dos o más. */
+    fun showSections(pending: List<ShoppingWebItem>): Boolean =
+        pending.map { item -> item.section?.takeIf { it in ORDER } ?: "otros" }.distinct().size >= 2
+
+    /** Columnas de la lista de pendientes: 2 si hay más de 8, si no 1. */
+    fun pendingColumns(count: Int): Int = if (count > 8) 2 else 1
 
     /** Artículos listados, agrupados por sección en el orden de la tienda; pendientes primero y luego por nombre. */
     fun group(items: List<ShoppingWebItem>): List<Pair<String, List<ShoppingWebItem>>> {

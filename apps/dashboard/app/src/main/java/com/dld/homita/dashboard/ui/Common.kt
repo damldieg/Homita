@@ -212,6 +212,10 @@ fun EmptyState(icon: ImageVector, tint: Color, title: String, subtitle: String, 
     }
 }
 
+/** Formas pequeñas compartidas: celda destacada (16 dp) y etiqueta (12 dp). */
+val CellShape = RoundedCornerShape(16.dp)
+val TagShape = RoundedCornerShape(12.dp)
+
 @Composable
 fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(2.dp).background(Palette.Line))

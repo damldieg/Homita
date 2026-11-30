@@ -84,4 +84,35 @@ class ShoppingSectionsTest {
         assertEquals("checked", vistos.first { it.id == 1L }.state)
         assertEquals("checked", vistos.first { it.id == 2L }.state)
     }
+
+    @Test
+    fun lasParticionSeparaPendientesDeCompradosYDejaFueraLosSkipped() {
+        val items = listOf(
+            ShoppingWebItem(id = 1, label = "Pan", state = "pending"),
+            ShoppingWebItem(id = 2, label = "Leche", state = "checked"),
+            ShoppingWebItem(id = 3, label = "Sal", state = "skipped")
+        )
+        val p = ShoppingSections.partition(items, emptyMap())
+        assertEquals(listOf("Pan"), p.pending.map { it.label })
+        assertEquals(listOf("Leche"), p.done.map { it.label })
+        val conOverlay = ShoppingSections.partition(items, mapOf(1L to true, 2L to false))
+        assertEquals(listOf("Leche"), conOverlay.pending.map { it.label })
+        assertEquals(listOf("Pan"), conOverlay.done.map { it.label })
+    }
+
+    @Test
+    fun lasSeccionesSoloSeMuestranConDosOMas() {
+        assertFalse(ShoppingSections.showSections(emptyList()))
+        assertFalse(ShoppingSections.showSections(listOf(item("A", "fruta"), item("B", "fruta"))))
+        assertTrue(ShoppingSections.showSections(listOf(item("A", "fruta"), item("B", "carne"))))
+        // Una sección desconocida cuenta como «otros»
+        assertFalse(ShoppingSections.showSections(listOf(item("A", "x"), item("B", null))))
+    }
+
+    @Test
+    fun dosColumnasSoloConMasDeOcho() {
+        assertEquals(1, ShoppingSections.pendingColumns(0))
+        assertEquals(1, ShoppingSections.pendingColumns(8))
+        assertEquals(2, ShoppingSections.pendingColumns(9))
+    }
 }
