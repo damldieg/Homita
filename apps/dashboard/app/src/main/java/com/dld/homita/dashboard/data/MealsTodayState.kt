@@ -36,7 +36,7 @@ object MealsTodayState {
             .filter { !it.title.isNullOrBlank() && !it.time.isNullOrBlank() && parse(it.time) != null }
             .sortedBy { parse(it.time) }
         if (items.isEmpty()) return null
-        val currentIndex = items.indexOfFirst { parse(it.time)!! >= nowTime }
+        val currentIndex = firstUpcoming(items.map { parse(it.time)!! }, nowTime)
         val start = if (currentIndex >= 0) currentIndex else (items.size - maxRows).coerceAtLeast(0)
         val rows = items.drop(start).take(maxRows).map { item ->
             MealRow(
@@ -50,7 +50,13 @@ object MealsTodayState {
         return MealsTodayView(rows, items.size - rows.size)
     }
 
-    private fun parse(time: String?): LocalTime? = runCatching { LocalTime.parse(time.orEmpty()) }.getOrNull()
+    private fun parse(time: String?): LocalTime? = parseTime(time)
+
+    /** Hora `HH:mm` o null si falta o no se entiende. */
+    fun parseTime(time: String?): LocalTime? = runCatching { LocalTime.parse(time.orEmpty()) }.getOrNull()
+
+    /** Índice de la primera hora `>= now` en [times] (ordenadas), o -1: la regla de la franja actual o próxima. */
+    fun firstUpcoming(times: List<LocalTime>, now: LocalTime): Int = times.indexOfFirst { it >= now }
 
     fun slotLabel(slot: String?): String = when (slot) {
         "breakfast" -> "Desayuno"

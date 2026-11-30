@@ -1,12 +1,28 @@
 package com.dld.homita.dashboard.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.FreeBreakfast
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.dld.homita.dashboard.data.CurrentSlot
+import com.dld.homita.dashboard.data.MealsTodayState
+import kotlinx.coroutines.delay
+import java.time.Instant
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -125,90 +140,153 @@ private fun Header(
     }
 }
 
-/** Panel de la semana: la tabla, o el estado (cargando, error, borrador, sin plan). */
+/** Panel de la semana: las tarjetas de día, o el estado (cargando, error, borrador, sin plan). */
 @Composable
 private fun WeekPanel(state: UiState, days: List<LocalDate>, modifier: Modifier) {
-    Box(modifier.background(Palette.Card, PanelShape).border(1.dp, Palette.CardBorder, PanelShape).clip(PanelShape)) {
-        val plan = state.mealWeek
-        val items = plan?.items.orEmpty()
-        when {
-            state.mealWeekFailed -> Centered("No se pudo cargar el menú", "Cambia de semana para volver a intentarlo.")
-            plan == null -> Centered("Cargando el menú…")
-            plan.status == "draft" -> Centered("El menú de esta semana está en preparación", "Aparecerá aquí cuando se acepte en la app.")
-            items.isEmpty() -> Centered("Sin menú esta semana", "Planifícalo desde la app Homita.")
-            else -> WeekTable(days, MealWeekGrid.visibleSlots(items, state.enabledSlots), items)
-        }
+    val plan = state.mealWeek
+    val items = plan?.items.orEmpty()
+    when {
+        state.mealWeekFailed -> WeekState(Icons.Outlined.Warning, Palette.Accent, "No se pudo cargar el menú", "Cambia de semana para volver a intentarlo.", modifier)
+        plan == null -> WeekState(Icons.Outlined.Restaurant, Palette.Sage, "Cargando el menú…", "", modifier)
+        plan.status == "draft" -> WeekState(Icons.Outlined.Restaurant, Palette.Sage, "El menú de esta semana está en preparación", "Aparecerá aquí cuando se acepte en la app.", modifier)
+        items.isEmpty() -> WeekState(Icons.Outlined.Restaurant, Palette.Sage, "Sin menú esta semana", "Planifícalo desde la app Homita.", modifier)
+        else -> WeekTable(days, MealWeekGrid.visibleSlots(items, state.enabledSlots), items, state.slotTimes, modifier)
     }
 }
 
 @Composable
-private fun WeekTable(days: List<LocalDate>, slots: List<String>, items: List<MealPlanWeekItem>) {
+private fun WeekState(icon: ImageVector, tint: Color, title: String, subtitle: String, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        EmptyState(icon, tint, title, subtitle, large = true)
+    }
+}
+
+/** Peso de alto de cada franja: comida y cena pesan más que desayuno y merienda. Compartido por todas las columnas para alinearlas. */
+private fun slotWeight(slot: String): Float = if (slot == "lunch" || slot == "dinner") 1.2f else 0.8f
+
+private fun slotIcon(slot: String): ImageVector = when (slot) {
+    "breakfast" -> Icons.Outlined.FreeBreakfast
+    "midmorning" -> Icons.Outlined.LocalCafe
+    "lunch" -> Icons.Outlined.WbSunny
+    "snack" -> Icons.Outlined.Cookie
+    "dinner" -> Icons.Outlined.NightsStay
+    else -> Icons.Outlined.Restaurant
+}
+
+/** Semana: columna de franjas a la izquierda y siete tarjetas de día; las franjas comparten alto entre columnas. */
+@Composable
+private fun WeekTable(
+    days: List<LocalDate>,
+    slots: List<String>,
+    items: List<MealPlanWeekItem>,
+    slotTimes: Map<String, String>,
+    modifier: Modifier
+) {
+    // La franja actual se recalcula cada medio minuto para que «AHORA» y «PRÓXIMA» sigan la hora.
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            now = Instant.now()
+        }
+    }
     val today = LocalDate.now()
-    Column(Modifier.fillMaxSize()) {
-        // Cabecera: esquina vacía y un día por columna; el de hoy resaltado.
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Cell(Modifier.width(LABEL_WIDTH), background = Palette.Highlight) { }
-            days.forEach { day ->
-                val isToday = day == today
-                Cell(Modifier.weight(1f), background = if (isToday) Palette.Accent.copy(alpha = 0.12f) else Palette.Highlight) {
+    val current = MealWeekGrid.currentSlot(slotTimes, slots, days, now)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.width(150.dp).fillMaxHeight()) {
+            Spacer(Modifier.height(96.dp))
+            slots.forEach { slot ->
+                Column(Modifier.fillMaxWidth().weight(slotWeight(slot)).padding(top = 18.dp)) {
+                    Icon(slotIcon(slot), contentDescription = null, tint = Palette.Sage, modifier = Modifier.size(36.dp))
                     Text(
-                        day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es", "ES")).replaceFirstChar { it.uppercase() },
-                        style = Type.Tiny.copy(color = if (isToday) Palette.Accent else Palette.InkSoft)
+                        MealsTodayState.slotLabel(slot),
+                        style = Type.Body.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        day.dayOfMonth.toString(),
-                        style = Type.Large.copy(fontWeight = FontWeight.SemiBold, color = if (isToday) Palette.Accent else Palette.Ink)
-                    )
+                    slotTimes[slot]?.let { Text(it, style = Type.Small.copy(color = Palette.InkSoft), maxLines = 1) }
                 }
             }
+        }
+        days.forEach { day ->
+            DayCard(day, day == today, day.isBefore(today), slots, items, current?.takeIf { it.day == day }, Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** Tarjeta de un día: cabecera de 96 dp y una celda por franja. Hoy opaca con anillo; el resto al 55 %; los pasados atenuados. */
+@Composable
+private fun DayCard(
+    day: LocalDate,
+    isToday: Boolean,
+    past: Boolean,
+    slots: List<String>,
+    items: List<MealPlanWeekItem>,
+    current: CurrentSlot?,
+    modifier: Modifier
+) {
+    Card(
+        modifier.then(if (past) Modifier.alpha(0.6f) else Modifier),
+        color = if (isToday) Palette.Card else Palette.Card.copy(alpha = 0.55f),
+        border = if (isToday) BorderStroke(3.dp, Palette.Sage.copy(alpha = 0.4f)) else null,
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
+            Text(
+                if (isToday) "Hoy" else day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es", "ES")).replaceFirstChar { it.uppercase() },
+                style = Type.Body.copy(color = if (isToday) Palette.Accent else Palette.InkSoft),
+                maxLines = 1
+            )
+            Text(day.dayOfMonth.toString(), style = Type.Large.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
         }
         slots.forEach { slot ->
-            // Comida y cena pesan más que desayuno y merienda: la tabla llena el alto y los platos respiran.
-            val weight = if (slot == "lunch" || slot == "dinner") 1.2f else 0.8f
-            Row(Modifier.fillMaxWidth().weight(weight)) {
-                Cell(Modifier.width(LABEL_WIDTH), background = Palette.Highlight) {
-                    Text(slotTitle(slot), style = Type.Small.copy(fontWeight = FontWeight.SemiBold, color = Palette.Ink))
-                }
-                days.forEach { day ->
-                    val item = items.firstOrNull { it.day == day.toString() && it.slot == slot }
-                    val text = MealWeekGrid.cell(items, day, slot)
-                    val kind = item?.kind
-                    val past = day.isBefore(today)
-                    Cell(
-                        Modifier.weight(1f).then(if (past) Modifier.alpha(0.6f) else Modifier),
-                        background = if (day == today) Palette.Accent.copy(alpha = 0.04f) else Color.Transparent
-                    ) {
-                        Text(
-                            text ?: "",
-                            style = Type.Body.copy(
-                                fontSize = 24.sp,
-                                lineHeight = 30.sp,
-                                color = if (kind == "eat_out") Palette.Sage else Palette.Ink,
-                                fontStyle = if (kind == "eat_out") FontStyle.Italic else FontStyle.Normal
-                            ),
-                            textAlign = TextAlign.Center,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            val cellItems = items.filter { it.day == day.toString() && it.slot == slot }.sortedBy { it.position }
+            Box(Modifier.fillMaxWidth().weight(slotWeight(slot)).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                MealCell(cellItems, MealWeekGrid.cell(items, day, slot), current?.takeIf { it.slot == slot })
             }
         }
     }
 }
 
-/** Celda de la tabla: fondo opcional y línea fina a la derecha y abajo para formar la rejilla. */
+/** Una casilla: plato arriba a la izquierda, o «Sin plan». La franja actual o próxima de hoy lleva fondo, barra y etiqueta. */
 @Composable
-private fun Cell(modifier: Modifier, background: Color, content: @Composable () -> Unit) {
-    Column(
-        modifier
-            .fillMaxHeight()
-            .background(background)
-            .border(1.dp, LineColor)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) { content() }
+private fun MealCell(cellItems: List<MealPlanWeekItem>, text: String?, current: CurrentSlot?) {
+    val kind = cellItems.firstOrNull()?.kind
+    val shape = RoundedCornerShape(16.dp)
+    val highlight = if (current != null) Modifier.fillMaxSize().clip(shape).background(Palette.Highlight) else Modifier.fillMaxSize()
+    Row(highlight) {
+        if (current != null) Box(Modifier.width(5.dp).fillMaxHeight().background(Palette.Sage))
+        Column(Modifier.weight(1f).fillMaxHeight().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (current != null) {
+                Text(
+                    if (current.ongoing) "AHORA" else "PRÓXIMA · ${current.time}",
+                    style = Type.Label.copy(color = Palette.Sage),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            val weight = if (current != null) FontWeight.SemiBold else FontWeight.Medium
+            val dish = Type.Body.copy(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = weight)
+            when {
+                text == null -> Text("Sin plan", style = Type.Small.copy(color = Palette.InkMuted), maxLines = 1)
+                kind == "eat_out" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.Restaurant, contentDescription = null, tint = Palette.Sage, modifier = Modifier.size(30.dp))
+                    Text("Comen fuera", style = dish.copy(color = Palette.Sage), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                kind == "leftovers" -> {
+                    Text(
+                        "SOBRAS",
+                        style = Type.Label.copy(color = Palette.WarmDark),
+                        maxLines = 1,
+                        modifier = Modifier.background(Palette.Warm.copy(alpha = 0.2f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
+                    val title = MealWeekGrid.stripLeftovers(text)
+                    if (title.isNotEmpty()) Text(title, style = dish, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
+                else -> Text(text, style = dish, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** Vista de compra: tres columnas con las secciones enteras a la izquierda y el resumen a la derecha. */
@@ -337,15 +415,4 @@ private fun Centered(title: String, subtitle: String? = null) {
         Text(title, style = Type.Large.copy(color = Palette.InkSoft), textAlign = TextAlign.Center)
         subtitle?.let { Text(it, style = Type.Small.copy(color = Palette.InkMuted), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp)) }
     }
-}
-
-private val LABEL_WIDTH = 150.dp
-
-private fun slotTitle(slot: String): String = when (slot) {
-    "breakfast" -> "Desayuno"
-    "midmorning" -> "Media mañana"
-    "lunch" -> "Comida"
-    "snack" -> "Merienda"
-    "dinner" -> "Cena"
-    else -> slot
 }

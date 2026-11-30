@@ -1,6 +1,8 @@
 package com.dld.homita.dashboard.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -225,13 +227,24 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     )
 }
 
-/** Tarjeta común de las pantallas de pared: fondo `Card`, radio 32 y padding 34/28. */
+/**
+ * Tarjeta común de las pantallas de pared: fondo [color] (por defecto `Card`), radio 32 y padding 34/28 por defecto.
+ * [border] dibuja un anillo interior (p. ej. el día de hoy en Semana).
+ */
 @Composable
-fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Card(
+    modifier: Modifier = Modifier,
+    color: Color = Palette.Card,
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 34.dp, vertical = 28.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(32.dp)
     Column(
         modifier
-            .background(Palette.Card, RoundedCornerShape(32.dp))
-            .padding(horizontal = 34.dp, vertical = 28.dp),
+            .background(color, shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .padding(contentPadding),
         content = content
     )
 }
