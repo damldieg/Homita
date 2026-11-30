@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -233,6 +234,57 @@ fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> U
             .padding(horizontal = 34.dp, vertical = 28.dp),
         content = content
     )
+}
+
+/** Selector segmentado de 84 dp: la opción activa en `Ink`; [badges] (índice a número) pinta una píldora `Sage` si es > 0. */
+@Composable
+fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, badges: Map<Int, Int> = emptyMap()) {
+    Row(
+        modifier
+            .height(84.dp)
+            .clip(RoundedCornerShape(42.dp))
+            .background(Palette.Card, RoundedCornerShape(42.dp))
+            .border(1.dp, Palette.CardBorder, RoundedCornerShape(42.dp)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            Row(
+                Modifier
+                    .height(84.dp)
+                    .clip(RoundedCornerShape(42.dp))
+                    .background(if (active) Palette.Ink else Color.Transparent, RoundedCornerShape(42.dp))
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(label, style = Type.Body.copy(color = if (active) Palette.Card else Palette.Ink, fontWeight = FontWeight.Medium), maxLines = 1)
+                badges[index]?.takeIf { it > 0 }?.let {
+                    Box(Modifier.clip(CircleShape).background(Palette.Sage).padding(horizontal = 12.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                        Text("$it", style = Type.Small.copy(color = Palette.Card, fontWeight = FontWeight.SemiBold))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Botón redondo de 84 dp con un icono de 40 dp; atenuado y sin pulsación si no está [enabled]. */
+@Composable
+fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier
+            .size(84.dp)
+            .alpha(if (enabled) 1f else 0.3f)
+            .clip(CircleShape)
+            .background(Palette.Card, CircleShape)
+            .border(1.dp, Palette.CardBorder, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = Palette.Ink, modifier = Modifier.size(40.dp))
+    }
 }
 
 /** Nombres en píldoras del color de cada persona. */

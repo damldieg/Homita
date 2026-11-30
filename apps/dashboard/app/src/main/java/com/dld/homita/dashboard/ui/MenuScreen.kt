@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,6 +82,7 @@ fun MenuScreen(state: UiState, onShift: (Int) -> Unit, onToggleShopping: (Shoppi
     }
 }
 
+/** Cabecera común del Menú: una sola fila de 84 dp que no se mueve al cambiar entre Semana y Compra. */
 @Composable
 private fun Header(
     view: MenuView,
@@ -88,87 +93,35 @@ private fun Header(
     onShift: (Int) -> Unit
 ) {
     val pending = ShoppingSections.summary(state.shopping?.items.orEmpty()).pending
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Column {
-            Text(if (view == MenuView.Week) "Menú de la semana" else "Compra", style = Type.Title)
+    val week = view == MenuView.Week
+    val weeksAway = ChronoUnit.WEEKS.between(days.first(), current).toInt()
+    val offset = -weeksAway
+    Row(Modifier.fillMaxWidth().height(84.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text("Menú", style = Type.Title.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
             Text(
-                if (view == MenuView.Week) rangeLabel(days) else "$pending por comprar",
-                style = Type.Small
+                if (week) weekRange(days.first()) else "Compra del hogar",
+                style = Type.Body.copy(color = Palette.InkSoft),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (view == MenuView.Week) {
-                val weeksAway = ChronoUnit.WEEKS.between(days.first(), current).toInt()
-                if (weeksAway != 0) {
-                    Pill("Volver a esta semana", primary = true) { onShift(weeksAway) }
-                }
-            }
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).border(1.dp, Palette.CardBorder, RoundedCornerShape(50)).background(Palette.Card),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Segment("Semana", selected = view == MenuView.Week) { onView(MenuView.Week) }
-                Segment("Compra", selected = view == MenuView.Shopping, badge = pending.takeIf { it > 0 }) { onView(MenuView.Shopping) }
-            }
-            if (view == MenuView.Week) {
-                val offset = ChronoUnit.WEEKS.between(current, days.first()).toInt()
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).border(1.dp, Palette.CardBorder, RoundedCornerShape(50)).background(Palette.Card),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Arrow("‹", enabled = offset > -1) { onShift(-1) }
-                    Box(Modifier.width(1.dp).height(28.dp).background(LineColor))
-                    Arrow("›", enabled = offset < 2) { onShift(1) }
-                }
-            }
+        if (week && weeksAway != 0) {
+            PillButton("Volver a esta semana", primary = true) { onShift(weeksAway) }
         }
-    }
-}
-
-@Composable
-private fun Segment(label: String, selected: Boolean, badge: Int? = null, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .height(64.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Palette.Ink else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(label, style = Type.Small.copy(color = if (selected) Palette.Card else Palette.Ink, fontWeight = FontWeight.Medium))
-        badge?.let {
-            Box(
-                Modifier.clip(CircleShape).background(Palette.Sage).padding(horizontal = 10.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) { Text("$it", style = Type.Tiny.copy(color = Palette.Card, fontWeight = FontWeight.SemiBold)) }
+        Segmented(
+            labels = listOf("Semana", "Compra"),
+            selected = if (week) 0 else 1,
+            badges = mapOf(1 to pending),
+            onSelect = { onView(if (it == 0) MenuView.Week else MenuView.Shopping) }
+        )
+        if (week) {
+            RoundIconButton(Icons.Outlined.ChevronLeft, "Semana anterior", enabled = offset > -1) { onShift(-1) }
+            RoundIconButton(Icons.Outlined.ChevronRight, "Semana siguiente", enabled = offset < 2) { onShift(1) }
+        } else {
+            // Mismo ancho que las dos flechas (84 + 16 + 84) para que el segmentado no se desplace.
+            Spacer(Modifier.width(184.dp))
         }
-    }
-}
-
-@Composable
-private fun Pill(label: String, primary: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .height(64.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (primary) Palette.Ink else Palette.Card)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 28.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, style = Type.Small.copy(color = if (primary) Palette.Card else Palette.Ink, fontWeight = FontWeight.Medium))
-    }
-}
-
-@Composable
-private fun Arrow(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(64.dp).alpha(if (enabled) 1f else 0.3f).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, style = Type.Large.copy(fontWeight = FontWeight.Medium))
     }
 }
 
@@ -365,7 +318,7 @@ private fun SummaryPanel(summary: ShoppingSummary, undoable: Boolean, onUndo: ()
         Text("${summary.done} de ${summary.total} comprados", style = Type.Small)
         Text("Del menú: ${summary.fromMenu} · A mano: ${summary.manual}", style = Type.Small)
         Text("Ya lo tenéis: ${summary.skipped}", style = Type.Small)
-        if (undoable) Pill("Deshacer", primary = false, onClick = onUndo)
+        if (undoable) PillButton("Deshacer", onClick = onUndo)
         Text(
             "Para añadir o cambiar cantidades, usa la app Homita.",
             style = Type.Tiny.copy(color = Palette.InkMuted),
@@ -387,17 +340,6 @@ private fun Centered(title: String, subtitle: String? = null) {
 }
 
 private val LABEL_WIDTH = 150.dp
-
-private fun rangeLabel(days: List<LocalDate>): String {
-    val first = days.first()
-    val last = days.last()
-    val month = { d: LocalDate -> d.month.getDisplayName(TextStyle.FULL, Locale("es", "ES")) }
-    return if (first.month == last.month) {
-        "${first.dayOfMonth} al ${last.dayOfMonth} de ${month(last)}"
-    } else {
-        "${first.dayOfMonth} de ${month(first)} al ${last.dayOfMonth} de ${month(last)}"
-    }
-}
 
 private fun slotTitle(slot: String): String = when (slot) {
     "breakfast" -> "Desayuno"
