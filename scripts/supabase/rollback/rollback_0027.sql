@@ -7,6 +7,16 @@
 
 begin;
 
+-- Guarda LIFO (calendario-tipos-base): con 0056 aplicada, este rollback quitaría en silencio el calendario
+-- Cumpleaños del alta (D4) que 0056 añade a fn_auth_user_created. Revertir antes 0056.
+do $$
+begin
+    if to_regclass('public.calendar_type') is not null
+       or to_regprocedure('public.fn_create_default_calendars(bigint,bigint)') is not null then
+        raise exception 'rollback_0027: 0056 está aplicada; revertir antes 0056 (rollback_0056.sql, orden LIFO)';
+    end if;
+end $$;
+
 create or replace function fn_auth_user_created() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
