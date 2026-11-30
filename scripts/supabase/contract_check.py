@@ -261,10 +261,16 @@ CASES_MEAL = 14
 # alta por defecto 2, 400 de details/título 3, serie y ocurrencias 5, ancla protegida 2, defaults 5, «sin aviso» 3
 # y rutina con recurrence 1); siempre presentes (los modos CONTRACT_SCHEMA/POSITION no revierten 0056).
 CASES_TYPES = 26
+# 0057 (calendario-tipos-conversion): 20 casos de scenario_calendar_convert (alta del calendario
+# general con share home y sus 3 eventos, vista previa sin escrituras, 400 sin calendar_id/sin
+# type/type desconocido/dry_run inválido/general, 403 del viewer, aplicación con copia, 400
+# unchanged, revert y 400 Nothing to revert); siempre presentes (los modos CONTRACT_SCHEMA/POSITION
+# no revierten 0057).
+CASES_CONVERT = 20
 EXPECTED_CASES = (CASES_BASE + CASES_110 + CASES_115 + CASES_VALUES + CASES_END_DATE
                   + CASES_PRIORITY + CASES_HIDDEN + CASES_POSITION + CASES_MEAL
-                  + CASES_TYPES)  # 502 + 30 (0037) + 32 (0039) + 17 (0040) + 14 (0043) + 26 (0056) = 621;
-                                  # con CONTRACT_SCHEMA/POSITION menos
+                  + CASES_TYPES + CASES_CONVERT)  # 502 + 30 (0037) + 32 (0039) + 17 (0040)
+                                  # + 14 (0043) + 26 (0056) + 20 (0057) = 641; con CONTRACT_SCHEMA/POSITION menos
 
 
 def record(route, name, ok, detail=""):
@@ -323,6 +329,14 @@ CAL_TYPE = {"code": "<str>", "name": "<str>", "icon": "<str>", "color": "<str>",
             "fields": [{"key": "<str>", "type": "<str>", "required": "<bool>", "max": "<int>"}], "sort": "<int>"}
 CAL_USER = {"cu_id": "<id>", "user_id": "<id>", "name": "<str>", "email": "<str>", "role": "<str>",
             "home_role": "<str>", "can_edit": "<bool>"}  # 0029
+# 0057 (calendario-tipos-conversion, aditivo): salida de POST /calendar/convert (vista previa y
+# aplicación; conversion_id null en vista previa) y de POST /calendar/convert/revert.
+CONVERT_EVENT = {"id": "<id>", "title": "<str>", "date_at": "<ts>", "action": "<str>",
+                 "reason": "<str?>", "name": "<str?>", "new_date_at": "<ts?>", "recurrence": "<str?>"}
+CONVERT_PLAN = {"calendar_id": "<id>", "type": "<str>", "dry_run": "<bool>", "conversion_id": "<id?>",
+                "converted": "<int>", "skipped": "<int>", "events": [CONVERT_EVENT],
+                "duplicates": [{"id": "<id>", "duplicate_of": "<id>", "name": "<str?>", "day": "<str>"}]}
+REVERT_PLAN = {"calendar_id": "<id>", "type": "<str>", "restored": "<int>"}
 USER = {"id": "<id>", "name": "<str>", "email": "<str>", "created_at": "<ts>", "updated_at": "<ts>"}
 USER_CREATE = {"id": "<id>", "name": "<str>", "email": "<str>", "token": "<token>",
                "refresh_token": "<token>",  # aditivo (como user/auth): la sesión del registro se refresca
@@ -1874,6 +1888,100 @@ def scenario_calendar_types():
     request("DELETE", "/calendar/delete", {"id": bcal}, tok)
 
 
+def scenario_calendar_convert():
+    """0057 (calendario-tipos-conversion): POST /calendar/convert y /calendar/convert/revert sobre
+    un calendario general propio con share home (el viewer entra con ACL viewer+can_edit): vista
+    previa sin escrituras, 400 locales (calendar_id, type, dry_run) y de la RPC (tipo desconocido,
+    general, igual al actual), 403 del viewer, aplicación con copia, reversa y Nothing to revert.
+    Corre tras scenario_calendar_types (el viewer ya es miembro del hogar de la demo)."""
+    b = check("POST /calendar/create", "conversión: calendario general con share home → 201 CAL_DETAIL",
+              request("POST", "/calendar/create", {"name": "CC-Conv", "type": "general", "share": "home"}, tok),
+              201, CAL_DETAIL)
+    ccal = b.get("id") if isinstance(b, dict) else None
+    value("POST /calendar/create", "conversión: el calendario CC-Conv nace general",
+          isinstance(b, dict) and b.get("type") == "general", repr(b)[:200])
+    b = check("POST /event/create", "conversión: «Cumpleaños de Ana» puntual → 200 EVENT_DETAIL",
+              request("POST", f"/event/create?timezone={tz}", {
+                  "calendar_id": ccal, "title": "Cumpleaños de Ana", "date_at": "2026-03-14 18:00:00"}, tok),
+              200, EVENT_DETAIL)
+    cev = b.get("id") if isinstance(b, dict) else None
+    check("POST /event/create", "conversión: evento de varios días (skip multi_day) → 200 EVENT_DETAIL",
+          request("POST", f"/event/create?timezone={tz}", {
+              "calendar_id": ccal, "title": "CC-Conv-Viaje", "date_at": "2026-07-01 09:00:00",
+              "end_date": "2026-07-05"}, tok), 200, EVENT_DETAIL)
+    check("POST /event/create", "conversión: serie mensual ya recurrente (skip recurring) → 200 EVENT_DETAIL",
+          request("POST", f"/event/create?timezone={tz}", {
+              "calendar_id": ccal, "title": "CC-Conv-Serie", "date_at": "2026-01-31 10:00:00",
+              "recurrence": "monthly"}, tok), 200, EVENT_DETAIL)
+
+    def cal_type():
+        return parse(request("GET", f"/calendar/detail?id={ccal}", None, tok)[1]).get("type")
+
+    def ev_detail():
+        return parse(request("GET", f"/event/detail?id={cev}&timezone={tz}", None, tok)[1])
+
+    b = check("POST /calendar/convert", "conversión: vista previa (dry_run ausente) → 200 [CONVERT_PLAN]",
+              request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "birthday"}, tok),
+              200, CONVERT_PLAN)
+    plan = [(e.get("action"), e.get("reason"), e.get("name"), e.get("new_date_at"), e.get("recurrence"))
+            for e in b.get("events", [])] if isinstance(b, dict) else None
+    value("POST /calendar/convert", "conversión: plan 1 convert (Ana, 00:00, yearly) y 2 skip con reason",
+          isinstance(b, dict) and b.get("dry_run") is True and b.get("conversion_id") is None
+          and b.get("converted") == 1 and b.get("skipped") == 2 and b.get("duplicates") == []
+          and plan == [("skip", "recurring", None, None, None),
+                       ("convert", None, "Ana", "2026-03-14 00:00:00", "yearly"),
+                       ("skip", "multi_day", None, None, None)], repr(b)[:400])
+    ev = ev_detail()
+    value("POST /calendar/convert", "conversión: la vista previa no escribe (general y Ana a las 18:00 sin serie)",
+          cal_type() == "general" and isinstance(ev, dict) and ev.get("all_day") is False
+          and ev.get("recurrence") is None, repr(ev)[:200])
+    check("POST /calendar/convert", "conversión: sin calendar_id → 400 Calendar ID is required",
+          request("POST", "/calendar/convert", {"type": "birthday"}, tok),
+          400, '{"error":"Calendar ID is required"}')
+    check("POST /calendar/convert", "conversión: sin type → 400 Invalid calendar type",
+          request("POST", "/calendar/convert", {"calendar_id": ccal}, tok),
+          400, '{"error":"Invalid calendar type"}')
+    check("POST /calendar/convert", "conversión: type desconocido → 400 Invalid calendar type (RPC)",
+          request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "noexiste"}, tok),
+          400, '{"error":"Invalid calendar type"}')
+    check("POST /calendar/convert", "conversión: dry_run no booleano → 400 Invalid dry_run",
+          request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "birthday", "dry_run": "yes"}, tok),
+          400, '{"error":"Invalid dry_run"}')
+    check("POST /calendar/convert", "conversión: type general (sin serie) → 400 Invalid conversion type",
+          request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "general"}, tok),
+          400, '{"error":"Invalid conversion type"}')
+    check("POST /calendar/convert", "conversión: viewer (can_edit) → 403 Not Allowed",
+          request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "birthday"}, vtok, home=a_home),
+          403, ERR_NOT_ALLOWED)
+    b = check("POST /calendar/convert", "conversión: aplicar (dry_run false) → 200 [CONVERT_PLAN]",
+              request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "birthday", "dry_run": False}, tok),
+              200, CONVERT_PLAN)
+    ev = ev_detail()
+    value("POST /calendar/convert", "conversión: aplicada (conversion_id, birthday y Ana all_day/yearly/00:00 con name y title intacto)",
+          isinstance(b, dict) and b.get("dry_run") is False and isinstance(b.get("conversion_id"), int)
+          and cal_type() == "birthday" and isinstance(ev, dict) and ev.get("all_day") is True
+          and ev.get("recurrence") == "yearly" and ev.get("date_at") == "2026-03-14 00:00:00"
+          and ev.get("details") == {"name": "Ana"} and ev.get("title") == "Cumpleaños de Ana",
+          repr((b, ev))[:400])
+    check("POST /calendar/convert", "conversión: aplicar de nuevo → 400 Calendar type unchanged",
+          request("POST", "/calendar/convert", {"calendar_id": ccal, "type": "birthday", "dry_run": False}, tok),
+          400, '{"error":"Calendar type unchanged"}')
+    b = check("POST /calendar/convert/revert", "conversión: revert → 200 [REVERT_PLAN]",
+              request("POST", "/calendar/convert/revert", {"calendar_id": ccal}, tok), 200, REVERT_PLAN)
+    ev = ev_detail()
+    value("POST /calendar/convert/revert", "conversión: revert restaura (general y Ana a las 18:00 sin serie ni name)",
+          isinstance(b, dict) and b.get("restored") == 1 and b.get("type") == "general"
+          and cal_type() == "general" and isinstance(ev, dict) and ev.get("all_day") is False
+          and ev.get("recurrence") is None and ev.get("date_at") == "2026-03-14 18:00:00"
+          and ev.get("details") == {} and ev.get("title") == "Cumpleaños de Ana",
+          repr((b, ev))[:400])
+    check("POST /calendar/convert/revert", "conversión: revert sin conversión → 400 Nothing to revert",
+          request("POST", "/calendar/convert/revert", {"calendar_id": ccal}, tok),
+          400, '{"error":"Nothing to revert"}')
+    # Limpieza (sin casos): CC-Conv cae con sus eventos y su copia (cascade)
+    request("DELETE", "/calendar/delete", {"id": ccal}, tok)
+
+
 def scenario_profile():
     """PATCH /user/update (S): perfil propio; el nombre se recupera al terminar."""
     orig = parse(auth[1]).get("name")
@@ -2183,6 +2291,8 @@ if PRIORITY:
 
 # 0056 (calendario-tipos-base): con el viewer ya miembro del hogar de la demo
 scenario_calendar_types()
+# 0057 (calendario-tipos-conversion): convert/revert sobre un calendario general propio
+scenario_calendar_convert()
 
 # Misma matriz con task-list: retirada de miembros
 check("DELETE /task-list/user", "viewer DELETE /task-list/user saca al owner (403, desviación documentada)",
@@ -3350,7 +3460,8 @@ if len(results) != EXPECTED_CASES:
           f"1.10 de contratos home (15+15+4) + 69 del bloque 1.15 de invitaciones "
           f"(3+8+19+7+19+11+2) + 19 de valores de can_edit (14) y app_user_id (5) + 29 de end_date"
           f" + {CASES_PRIORITY} de prioridad (0037) + {CASES_HIDDEN} de ocultas (0039)"
-          f" + {CASES_POSITION} de orden de listas (0040) + {CASES_MEAL} de /meal/* (0043);"
+          f" + {CASES_POSITION} de orden de listas (0040) + {CASES_MEAL} de /meal/* (0043)"
+          f" + {CASES_TYPES} de tipos de calendario (0056) + {CASES_CONVERT} de conversión (0057);"
           f" CONTRACT_SCHEMA={CONTRACT_SCHEMA or 'actual'})")
 fb_fails = fb_results.count(False)
 print(f"{len(fb_results) - fb_fails}/{len(fb_results)} casos feedback ok (esperados {FEEDBACK_EXPECTED})"

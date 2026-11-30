@@ -408,7 +408,7 @@ commit;
 # TDL_A12 (por defecto 20; el builder usa 3). Sin variables, comportamiento idéntico al previo.
 XT_ONLY = {x.strip().upper() for x in os.environ.get("XT_ONLY", "").split(",") if x.strip()}
 # Casos que debe ejecutar la suite completa (sin XT_ONLY); medido en un run limpio (CI la exige).
-EXPECTED_CASES = 488  # 487 + DP4b (R1-03: share home sin filas para la pantalla); 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
+EXPECTED_CASES = 494  # 488 + 6 XC de conversión de tipo (0057: XC10 preparación y control de B (dry-run 200 y sin escrituras), XC11 A vista previa ×2 (sin cabecera → 500 Not Found; con X-Home-Id de B → 4xx/500), XC12 A aplica, XC13 A revierte, XC14 A RPC directa convert+revert, XC15 B aplica (200) + A no revierte ni lee la copia por REST); antes 488 = 487 + DP4b (R1-03: share home sin filas para la pantalla); 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
                       # con y sin rango, XC2 control de A, XC3 detalle, XC4 share home ajeno, XC5 persona de B, XC6
                       # defaults de B, XC7 calendario de B, XC8 alarm_off, XC9 RPC directa); D4 no cambia el conteo
                       # (los 2 casos «B rpc get_calendars» descartan el «Cumpleaños» del hogar personal de B).
@@ -2985,6 +2985,53 @@ st_bt, body_bt = rpc_direct("get_events", {"p_start_date": "2026-01-01 00:00:00"
                                             "p_timezone": "UTC", "p_calendar_id": xc_cal_b}, a_tok)
 check("XC9 A RPC directa get_events con calendar_id de B → 0 filas",
       st_bt == 200 and parse(body_bt) == [], f"status={st_bt} body={body_bt[:160]}")
+
+# ── XC 0057 (calendario-tipos-conversion): conversión y reversa entre hogares ──
+# B crea un calendario general con «Cumple de Bea». A no convierte el calendario de B (ni vista
+# previa ni aplicada, con y sin X-Home-Id de B, ni por RPC directa) ni lo revierte; cuando B
+# convierte el suyo, la conversión de B queda intacta cuando A intenta revertirla y A no lee la
+# copia por REST (revoke + RLS sin policies). Control: la vista previa de B es 200 y no escribe.
+xc_conv_b = parse(edge("POST", "/calendar/create", {"name": "XT-Conv-B", "type": "general"}, b_tok, home=home_b)[1]).get("id")
+xc_cev_b = parse(edge("POST", f"/event/create?timezone={TZ}", {
+    "calendar_id": xc_conv_b, "title": "Cumple de Bea", "date_at": "2026-04-02 11:00:00"}, b_tok, home=home_b)[1]).get("id")
+
+
+def xc_conv_state():
+    """type del calendario de B, filas de copia y serie del evento ('-' si null)."""
+    return psql(f"select (select type from calendar where id = {int(xc_conv_b or 0)}) || ' ' || "
+                f"(select count(*) from calendar_type_conversion where calendar_id = {int(xc_conv_b or 0)}) || ' ' || "
+                f"coalesce((select recurrence from event where id = {int(xc_cev_b or 0)}), '-')")
+
+
+st_b, body_b = edge("POST", "/calendar/convert", {"calendar_id": xc_conv_b, "type": "birthday"}, b_tok, home=home_b)
+check("XC10 preparación: calendario general de B con «Cumple de Bea»; su vista previa es 200 y no escribe",
+      isinstance(xc_conv_b, int) and isinstance(xc_cev_b, int) and st_b == 200
+      and xc_conv_state() == "general 0 -",
+      f"cal={xc_conv_b} ev={xc_cev_b} dry={st_b} estado={xc_conv_state()!r}")
+st_x, body_x = edge("POST", "/calendar/convert", {"calendar_id": xc_conv_b, "type": "birthday"}, a_tok)
+st_xh, body_xh = edge("POST", "/calendar/convert", {"calendar_id": xc_conv_b, "type": "birthday"}, a_tok, home=home_b)
+check("XC11 A vista previa sobre el calendario de B (sin cabecera → 500 Not Found; con X-Home-Id de B → 4xx/500) y sin cambios",
+      (st_x, body_x) == NOT_FOUND and st_xh >= 400 and xc_conv_state() == "general 0 -",
+      f"sin cabecera: {(st_x, body_x[:80])} con X-Home-Id de B: {(st_xh, body_xh[:80])}")
+st_x, body_x = edge("POST", "/calendar/convert", {"calendar_id": xc_conv_b, "type": "birthday", "dry_run": False}, a_tok)
+check("XC12 A aplica la conversión sobre el calendario de B → error y sin cambios (general, evento intacto, 0 copias)",
+      st_x >= 400 and xc_conv_state() == "general 0 -", f"status={st_x} body={body_x[:160]}")
+st_x, body_x = edge("POST", "/calendar/convert/revert", {"calendar_id": xc_conv_b}, a_tok)
+check("XC13 A revierte el calendario de B → error y sin cambios (0 copias)",
+      (st_x, body_x) == NOT_FOUND and xc_conv_state() == "general 0 -", f"status={st_x} body={body_x[:160]}")
+r14 = rpc_direct("convert_calendar_type", {"p_calendar_id": int(xc_conv_b or 0), "p_type": "birthday", "p_dry_run": False}, a_tok)
+r14r = rpc_direct("revert_calendar_type_conversion", {"p_calendar_id": int(xc_conv_b or 0)}, a_tok)
+check("XC14 A RPC directa convert (aplicada) y revert sobre el calendario de B → Not Found sin escribir",
+      parse(r14[1]).get("message") == "Not Found" and parse(r14r[1]).get("message") == "Not Found"
+      and xc_conv_state() == "general 0 -", f"convert={r14!r} revert={r14r!r}")
+st_b, body_b = edge("POST", "/calendar/convert", {"calendar_id": xc_conv_b, "type": "birthday", "dry_run": False}, b_tok, home=home_b)
+st_ar, body_ar = edge("POST", "/calendar/convert/revert", {"calendar_id": xc_conv_b}, a_tok)
+r15 = request(URL, "GET", "/rest/v1/calendar_type_conversion?select=id", None, a_tok, apikey=ANON)
+check("XC15 B aplica su conversión (200); A no puede revertirla ni leer la copia por REST; lo de B queda convertido",
+      st_b == 200 and (st_ar, body_ar) == NOT_FOUND
+      and (r15[0] != 200 or parse(r15[1]) == [])
+      and xc_conv_state() == "birthday 2 yearly",
+      f"B={st_b} A revert={(st_ar, body_ar[:80])} A rest={r15[0]} {r15[1][:80]!r} estado={xc_conv_state()!r}")
 XT_BLOCK = "BASE"
 
 # ── K21 (1.5, plan §8.2) y §8.3: cascada app_user → person → home_member (trigger 0014c, I5) ──
