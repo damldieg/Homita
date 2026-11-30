@@ -30,7 +30,7 @@
 #      task_hidden_rollback_guard_check G39-1 (guarda LIFO de rollback_0038 con 0039 aplicada),
 #      contract_check.py (502 + prioridad + ocultas + orden de listas) y cross_tenant_check.py (incluye el bloque MCP:
 #      tokens OAuth reales de A y B contra la Edge mcp, aislamiento entre hogares y 401 sin token / con JWT de sesión).
-#   5-0056. calendar_types_check CT1-CT13/CT-arity/CT-compat, calendar_occurrences_check OC1-OC12 y
+#   5-0056. calendar_types_check CT1-CT13/CT7c/CT-arity/CT-compat, calendar_occurrences_check OC1-OC14 y
 #      calendar_alarm_check AL1-AL8b (0056, calendario-tipos-base) en el paso 5; tras contract y cross_tenant, ida y
 #      vuelta 0056: guardas GCT1-GCT2 (rollback_0030/0027 con 0056 aplicada), rollback_0056 (RCT1-RCT5),
 #      reaplicación (RACT1-RACT2, CT14), CT/OC/AL otra vez y contract_check completo.
@@ -263,8 +263,8 @@ expect_log "SQL permisos_matriz_check" sql-permisos-matriz "${m_pat[@]}"
 # 0056 (calendario-tipos-base): catálogo de tipos, calendarios con tipo/defaults/share, D4, aridad vieja y CT-compat
 # (aviso efectivo = event_user.alarm en calendarios general sin defaults, sobre los datos de la semilla);
 # ocurrencias de series en get_events; aviso efectivo y «sin aviso».
-ct_pat=('ok CT-arity' 'ok CT-compat' 'ok CT-clean' "ok CT7b([^0-9a-z]|\$)"); for i in $(seq 1 13); do ct_pat+=("ok CT$i([^0-9a-z]|\$)"); done
-oc_pat=('ok OC-clean'); for i in $(seq 1 12); do oc_pat+=("ok OC$i([^0-9a-z]|\$)"); done
+ct_pat=('ok CT-arity' 'ok CT-compat' 'ok CT-clean' "ok CT7b([^0-9a-z]|\$)" "ok CT7c([^0-9a-z]|\$)"); for i in $(seq 1 13); do ct_pat+=("ok CT$i([^0-9a-z]|\$)"); done
+oc_pat=('ok OC-clean'); for i in $(seq 1 14); do oc_pat+=("ok OC$i([^0-9a-z]|\$)"); done
 al_pat=('ok AL-clean' "ok AL8b([^0-9a-z]|\$)"); for i in $(seq 1 8); do al_pat+=("ok AL$i([^0-9a-z]|\$)"); done
 run "SQL calendar_types_check" sql-calendar-types sql "$HERE/scripts/supabase/tests/calendar_types_check.sql"
 expect_log "SQL calendar_types_check" sql-calendar-types "${ct_pat[@]}"
@@ -913,4 +913,4 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
     exit 1
 fi
 echo
-echo "ci.sh: todo ok (deno check/test procesar-feedback y asistente, deno test api calendar/events types; SQL incl. calendar_types CT1-CT14, OC1-OC12 y AL1-AL8b con ida y vuelta 0056 (GCT1-GCT2, RCT1-RCT5, RACT1-RACT2), invitaciones N1-N22, K1-K8, client_request C1-C9, assistant_usage U1-U7, task_priority P1-P10, task_person_access A1-A9, get_persons GP1-GP4, task_hidden H1-H12, task_list_position TP1-TP8, meal_profile MP1-MP11, menu_semana MS1-MS17, guardas de rollback G0-G3, G38-1 y G39-1, feedback B1-B8 y F1-F12; contract_check ${contract_full}/${contract_full}, cross_tenant ${expected}/${expected}; ida y vuelta 0039 → rollback → [0038 → rollback → (0037 → rollback → (0035 → rollback → 0035) → 0037) → 0038] → 0039 con RBH1-5, contract pre-0039 ${contract_pre39}/${contract_pre39}, RB38-1..5, PR1-PR4, contract pre-0037 ${contract_pre}/${contract_pre}, RB1-RB4, guarda 0030 E0-E2, RA1-RA2, PA1-PA3, P1-P10, C1-C9, RA38-1, A1-A9, GP1-GP4, RAH1-3 y H1-H12; ida y vuelta 0040 con TR1-TR3, contract ${contract_nopos}/${contract_nopos} sin position, TA1-TA2 y TP1-TP8; ida y vuelta 0047 (la más externa) con RR1-RR3, RA5 y RP1-RP5; ida y vuelta 0045 (anidada en la de 0044) con RS1-RS4 y SH1-SH11; ida y vuelta 0044 con RM4-RM6, RA3-RA4 y MS1-MS17; shopping_check SH1-SH11; ida y vuelta 0043 con RM1-RM3, RA1-RA2 y MP1-MP11; meal_profile_countries_check MC1-MC5; ida y vuelta 0046 con RC1-RC4)"
+echo "ci.sh: todo ok (deno check/test procesar-feedback y asistente, deno test api calendar/events types; SQL incl. calendar_types CT1-CT14 y CT7c, OC1-OC14 y AL1-AL8b con ida y vuelta 0056 (GCT1-GCT2, RCT1-RCT5, RACT1-RACT2), invitaciones N1-N22, K1-K8, client_request C1-C9, assistant_usage U1-U7, task_priority P1-P10, task_person_access A1-A9, get_persons GP1-GP4, task_hidden H1-H12, task_list_position TP1-TP8, meal_profile MP1-MP11, menu_semana MS1-MS17, guardas de rollback G0-G3, G38-1 y G39-1, feedback B1-B8 y F1-F12; contract_check ${contract_full}/${contract_full}, cross_tenant ${expected}/${expected}; ida y vuelta 0039 → rollback → [0038 → rollback → (0037 → rollback → (0035 → rollback → 0035) → 0037) → 0038] → 0039 con RBH1-5, contract pre-0039 ${contract_pre39}/${contract_pre39}, RB38-1..5, PR1-PR4, contract pre-0037 ${contract_pre}/${contract_pre}, RB1-RB4, guarda 0030 E0-E2, RA1-RA2, PA1-PA3, P1-P10, C1-C9, RA38-1, A1-A9, GP1-GP4, RAH1-3 y H1-H12; ida y vuelta 0040 con TR1-TR3, contract ${contract_nopos}/${contract_nopos} sin position, TA1-TA2 y TP1-TP8; ida y vuelta 0047 (la más externa) con RR1-RR3, RA5 y RP1-RP5; ida y vuelta 0045 (anidada en la de 0044) con RS1-RS4 y SH1-SH11; ida y vuelta 0044 con RM4-RM6, RA3-RA4 y MS1-MS17; shopping_check SH1-SH11; ida y vuelta 0043 con RM1-RM3, RA1-RA2 y MP1-MP11; meal_profile_countries_check MC1-MC5; ida y vuelta 0046 con RC1-RC4)"

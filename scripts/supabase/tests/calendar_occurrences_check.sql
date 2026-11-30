@@ -19,10 +19,14 @@
 -- OC6  solo start: la primera ocurrencia ≥ start, una fila por serie.
 -- OC7  solo end: la última ocurrencia ≤ end, una fila por serie.
 -- OC8  sin rango: la primera con fecha ≥ hoy (incluye la de hoy), una fila por serie; ids únicos.
--- OC9  recurrence_until corta las ocurrencias (rango cerrado y solo start).
+-- OC9  recurrence_until corta las ocurrencias (rango cerrado, solo start y solo end: tras until sale la
+--      última ≤ until, también con until en el mes de end antes del día del ancla; R1-02).
 -- OC10 filtros calendar_id, search, dashboard, widget y person_id sobre series; otro hogar no ve nada.
 -- OC11 ASC/DESC, limit y offset sobre ocurrencias.
 -- OC12 ancla protegida en update (fecha de una ocurrencia conserva el ancla; otra fecha la mueve).
+-- OC13 details.year fuera de rango (R1-01): el alta en un calendario general da 'Invalid details'; con filas
+--      ya guardadas (insert directo, 1e20 y -2147483648) get_events responde en todos los modos con years null.
+-- OC14 tope de 500 ocurrencias por serie en rango cerrado (R1-04): truncado sin error; por debajo, igual.
 -- OC-clean 0 filas scratch al terminar.
 
 \set ON_ERROR_STOP 1
@@ -264,7 +268,28 @@ begin
     if cardinality(v) <> 0 then
         raise exception 'calendar_occurrences OC9: tras until %', v;
     end if;
-    raise notice 'ok OC9: recurrence_until corta las ocurrencias (rango cerrado y solo start)';
+    -- R1-02: solo end tras until → la última ≤ until (OC-S3 termina en 2028-12-31)
+    v := pg_temp.rows(get_events(p_end_date => '2031-01-01 00:00:00', p_timezone => 'UTC', p_search => 'OC-S3'));
+    if v is distinct from array['986003@2028-06-15 08:00:00@2028-06-15@-'] then
+        raise exception 'calendar_occurrences OC9: solo end tras until %', v;
+    end if;
+    -- R1-02: mensual día 15 con until el 10 de mayo; end en junio y en el propio mayo → 15 de abril
+    insert into event (id, calendar_id, title, date_at, recurrence, recurrence_until)
+    values (986007, 986001, 'OC-S7 mensual until', '2026-01-15 09:00:00', 'monthly', '2026-05-10');
+    v := pg_temp.rows(get_events(p_end_date => '2026-06-20 00:00:00', p_timezone => 'UTC', p_search => 'OC-S7'));
+    if v is distinct from array['986007@2026-04-15 09:00:00@2026-04-15@-'] then
+        raise exception 'calendar_occurrences OC9: mensual until mes siguiente %', v;
+    end if;
+    v := pg_temp.rows(get_events(p_end_date => '2026-05-20 00:00:00', p_timezone => 'UTC', p_search => 'OC-S7'));
+    if v is distinct from array['986007@2026-04-15 09:00:00@2026-04-15@-'] then
+        raise exception 'calendar_occurrences OC9: mensual until mismo mes %', v;
+    end if;
+    v := pg_temp.rows(get_events(p_end_date => '2026-03-20 00:00:00', p_timezone => 'UTC', p_search => 'OC-S7'));
+    if v is distinct from array['986007@2026-03-15 09:00:00@2026-03-15@-'] then
+        raise exception 'calendar_occurrences OC9: mensual end antes de until %', v;
+    end if;
+    delete from event where id = 986007;
+    raise notice 'ok OC9: recurrence_until corta las ocurrencias (rango cerrado, solo start y solo end tras until)';
 end $$;
 
 -- ── OC10: filtros ──
@@ -362,6 +387,92 @@ begin
         raise exception 'calendar_occurrences OC12: detalle no es el ancla';
     end if;
     raise notice 'ok OC12: update con la fecha de una ocurrencia conserva el ancla; otra fecha la mueve; detalle = ancla';
+end $$;
+
+-- ── OC13: details.year fuera de rango (R1-01) ──
+do $$
+declare
+    v json;
+    v_y text;
+    n0 bigint := (select count(*) from event);
+begin
+    perform pg_temp.as_user(1);
+    -- alta por la API: year se valida también en calendarios general (C1 es general)
+    for v_y in select unnest(array['1e20', '-2147483648', '1800', '3000', '2000.5', '"1990"', 'true']) loop
+        begin
+            perform create_event(986001, 'OC-Y alta', '2026-03-14 00:00:00', null, null, null, null, 'yearly', null, null,
+                                 ('{"year": ' || v_y || '}')::jsonb);
+            raise exception 'calendar_occurrences OC13: alta con year % no falló', v_y;
+        exception when others then
+            if sqlerrm <> 'Invalid details' or sqlstate <> 'P0001' then
+                raise exception 'calendar_occurrences OC13: year % → % [%]', v_y, sqlerrm, sqlstate;
+            end if;
+        end;
+    end loop;
+    if (select count(*) from event) <> n0 then
+        raise exception 'calendar_occurrences OC13: se crearon filas';
+    end if;
+    -- details libres en general siguen valiendo (year null o vacío = ausente)
+    v := create_event(986001, 'OC-Y libre', '2026-03-14 00:00:00', null, null, null, null, 'yearly', null, null,
+                      '{"place": "Casa", "year": null}'::jsonb);
+    delete from event where id = (v::jsonb->>'id')::bigint;
+    -- filas ya guardadas con year fuera de rango (insert directo): get_events responde y years = null
+    insert into event (id, calendar_id, title, date_at, recurrence, details) values
+        (986008, 986001, 'OC-Y grande', '2020-03-14 00:00:00', 'yearly', '{"year": 1e20}'),
+        (986009, 986001, 'OC-Y negativo', '2020-03-15 00:00:00', 'yearly', '{"year": -2147483648}');
+    for v in
+        select get_events(p_start_date => '2026-01-01 00:00:00', p_end_date => '2027-12-31 23:59:59', p_timezone => 'UTC', p_search => 'OC-Y')
+        union all select get_events(p_start_date => '2026-01-01 00:00:00', p_timezone => 'UTC', p_search => 'OC-Y')
+        union all select get_events(p_end_date => '2026-12-31 00:00:00', p_timezone => 'UTC', p_search => 'OC-Y')
+        union all select get_events(p_timezone => 'UTC', p_search => 'OC-Y')
+    loop
+        if json_array_length(v) = 0
+           or exists (select 1 from json_array_elements(v) x where x->>'years' is not null) then
+            raise exception 'calendar_occurrences OC13: %', v;
+        end if;
+    end loop;
+    if json_array_length(get_events(p_start_date => '2026-01-01 00:00:00', p_end_date => '2027-12-31 23:59:59',
+                                    p_timezone => 'UTC', p_search => 'OC-Y')) <> 4 then
+        raise exception 'calendar_occurrences OC13: rango cerrado no da 4 filas';
+    end if;
+    delete from event where id in (986008, 986009);
+    raise notice 'ok OC13: year fuera de rango → alta Invalid details (también en general); filas guardadas → get_events responde con years null';
+end $$;
+
+-- ── OC14: tope de 500 ocurrencias por serie (R1-04) ──
+do $$
+declare
+    v text[];
+begin
+    perform pg_temp.as_user(1);
+    insert into event (id, calendar_id, title, date_at, recurrence)
+    values (986007, 986001, 'OC-Tope', '1990-01-01 08:00:00', 'monthly');
+    v := pg_temp.rows(get_events(p_start_date => '1990-01-01 00:00:00', p_end_date => '2290-01-01 00:00:00',
+                                 p_timezone => 'UTC', p_search => 'OC-Tope'));
+    if cardinality(v) <> 500 or v[1] <> '986007@1990-01-01 08:00:00@1990-01-01@-'
+       or v[500] <> '986007@2031-08-01 08:00:00@2031-08-01@-' then
+        raise exception 'calendar_occurrences OC14: mensual % filas (% … %)', cardinality(v), v[1], v[cardinality(v)];
+    end if;
+    -- el tope cuenta desde start (las primeras 500 ≥ start)
+    v := pg_temp.rows(get_events(p_start_date => '2100-01-15 00:00:00', p_end_date => '9999-12-31 00:00:00',
+                                 p_timezone => 'UTC', p_search => 'OC-Tope', p_order_mode => 'DESC'));
+    if cardinality(v) <> 500 or v[500] <> '986007@2100-02-01 08:00:00@2100-02-01@-' then
+        raise exception 'calendar_occurrences OC14: desde start % filas (último %)', cardinality(v), v[cardinality(v)];
+    end if;
+    -- por debajo del tope, sin cambios: 10 años = 120
+    v := pg_temp.rows(get_events(p_start_date => '2000-01-01 00:00:00', p_end_date => '2009-12-31 23:59:59',
+                                 p_timezone => 'UTC', p_search => 'OC-Tope'));
+    if cardinality(v) <> 120 then
+        raise exception 'calendar_occurrences OC14: 10 años % filas', cardinality(v);
+    end if;
+    update event set recurrence = 'yearly' where id = 986007;
+    v := pg_temp.rows(get_events(p_start_date => '0001-01-01 00:00:00', p_end_date => '9999-12-31 00:00:00',
+                                 p_timezone => 'UTC', p_search => 'OC-Tope'));
+    if cardinality(v) <> 500 or v[500] <> '986007@2489-01-01 08:00:00@2489-01-01@-' then
+        raise exception 'calendar_occurrences OC14: anual % filas (último %)', cardinality(v), v[cardinality(v)];
+    end if;
+    delete from event where id = 986007;
+    raise notice 'ok OC14: rango cerrado → como mucho 500 ocurrencias por serie (truncado sin error); por debajo, igual';
 end $$;
 
 -- ── OC-clean ──

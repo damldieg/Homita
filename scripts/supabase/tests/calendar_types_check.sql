@@ -2,8 +2,9 @@
 -- Solo BD local, con 0056 aplicada:  psql -v ON_ERROR_STOP=1 -f calendar_types_check.sql
 -- Cada bloque DO emite 'ok CTx: …' o aborta con 'calendar_types CTx: …'.
 --
--- Fixture (ids 985xxx, auth_uid …0ca101–…0ca106): hogar H (985001) con A admin, E adult (catálogo
--- completo) y M adult sin calendar.manage; hogar B (985002) con X admin y una persona PB.
+-- Fixture (ids 985xxx, auth_uid …0ca101–…0ca107): hogar H (985001) con A admin, E adult (catálogo
+-- completo), M adult sin calendar.manage y D, cuenta de pantalla (home_member kind 'display' + home_display,
+-- como en link_complete de 0049); hogar B (985002) con X admin y una persona PB.
 --
 -- CT1  calendar_type: general y birthday (orden por sort); SELECT para authenticated, nada para anon.
 -- CT2  authenticated no escribe calendar_type (42501); helpers internos sin EXECUTE para authenticated;
@@ -14,6 +15,7 @@
 -- CT5  evento en birthday sin all_day/recurrence/aviso: all_day, yearly, 00:00, título de plantilla, alarm 0 'type'.
 -- CT6  birthday sin details.name → 'Birthday name is required' y 0 filas; person de otro hogar, year y tamaño.
 -- CT7  share 'home': todas las cuentas del hogar salvo el creador, viewer con can_edit.
+-- CT7c share 'home' no da filas calendar_user a la cuenta de pantalla D (R1-03, D-027 a).
 -- CT7b share 'home' sin calendar.manage → 42501 y sin calendario.
 -- CT8  upcoming_event_count cuenta series con próxima ocurrencia (y no las vencidas por until).
 -- CT9  update_calendar: defaults owner ok, editor 42501, claves inválidas 'Invalid defaults'; nulls conservan.
@@ -64,6 +66,8 @@ begin
     delete from home_invitation where home_id in (select id from home where id between 985001 and 985099 or created_by = any (v_ids));
     delete from person where user_id = any (v_ids)
        or home_id in (select id from home where id between 985001 and 985099 or created_by = any (v_ids));
+    delete from home_display where app_user_id = any (v_ids)
+       or home_id in (select id from home where id between 985001 and 985099 or created_by = any (v_ids));
     delete from home_member where app_user_id = any (v_ids) or created_by = any (v_ids)
        or home_id in (select id from home where id between 985001 and 985099 or created_by = any (v_ids));
     delete from membership_permission where home_membership_id in (select id from home_membership
@@ -107,12 +111,14 @@ insert into auth.users (id, email, raw_user_meta_data) values
     ('00000000-0000-4000-8000-0000000ca101', 'ct-a@check.homita.example', '{"name":"CT-A"}'),
     ('00000000-0000-4000-8000-0000000ca102', 'ct-e@check.homita.example', '{"name":"CT-E"}'),
     ('00000000-0000-4000-8000-0000000ca103', 'ct-m@check.homita.example', '{"name":"CT-M"}'),
-    ('00000000-0000-4000-8000-0000000ca104', 'ct-x@check.homita.example', '{"name":"CT-X"}');
+    ('00000000-0000-4000-8000-0000000ca104', 'ct-x@check.homita.example', '{"name":"CT-X"}'),
+    ('00000000-0000-4000-8000-0000000ca107', 'ct-d@check.homita.example', '{"name":"CT-D"}');
 insert into app_user (id, auth_uid, name, email) values
     (985001, '00000000-0000-4000-8000-0000000ca101', 'CT-A', 'ct-a@check.homita.example'),
     (985002, '00000000-0000-4000-8000-0000000ca102', 'CT-E', 'ct-e@check.homita.example'),
     (985003, '00000000-0000-4000-8000-0000000ca103', 'CT-M', 'ct-m@check.homita.example'),
-    (985004, '00000000-0000-4000-8000-0000000ca104', 'CT-X', 'ct-x@check.homita.example');
+    (985004, '00000000-0000-4000-8000-0000000ca104', 'CT-X', 'ct-x@check.homita.example'),
+    (985007, '00000000-0000-4000-8000-0000000ca107', 'CT-D', 'ct-d@check.homita.example');
 set session_replication_role = default;
 
 begin;
@@ -123,12 +129,16 @@ insert into home_membership (id, home_id, app_user_id, role) values
     (985001, 985001, 985001, 'admin'),
     (985002, 985001, 985002, 'member'),
     (985003, 985001, 985003, 'member'),
-    (985004, 985002, 985004, 'admin');
-update app_user set default_home_id = 985001 where id between 985001 and 985003;
+    (985004, 985002, 985004, 'admin'),
+    (985007, 985001, 985007, 'member');
+update app_user set default_home_id = 985001 where id between 985001 and 985003 or id = 985007;
 update app_user set default_home_id = 985002 where id = 985004;
 insert into home_member (id, home_id, kind, name, color, app_user_id, status) values
     (985001, 985001, 'adult', 'CT-PA', '#111111', 985001, 'active'),
-    (985002, 985002, 'adult', 'CT-PB', '#222222', 985004, 'active');
+    (985002, 985002, 'adult', 'CT-PB', '#222222', 985004, 'active'),
+    (985007, 985001, 'display', 'CT-Pantalla', '#333333', 985007, 'active');
+insert into home_display (id, home_id, app_user_id, home_member_id, name, linked_by) values
+    (985001, 985001, 985007, 985007, 'CT-Pantalla', 985001);
 insert into person (id, user_id, home_id, home_member_id, name, color) values
     (985001, 985001, 985001, 985001, 'CT-PA', '#111111'),
     (985002, 985004, 985002, 985002, 'CT-PB', '#222222');
@@ -396,6 +406,17 @@ begin
     end if;
     insert into ct_ids values ('cal_shared', (v->>'id')::bigint);
     raise notice 'ok CT7: share home → todas las cuentas del hogar salvo el creador, viewer con can_edit';
+    -- R1-03: la pantalla D es miembro de H, pero share 'home' no le da fila (ni la ve con dashboard=true)
+    if exists (select 1 from calendar_user where calendar_id = (v->>'id')::bigint and user_id = 985007)
+       or not exists (select 1 from home_membership where home_id = 985001 and app_user_id = 985007) then
+        raise exception 'calendar_types CT7c: la pantalla tiene fila calendar_user o no es miembro';
+    end if;
+    perform pg_temp.as_user(7);
+    if exists (select 1 from json_array_elements(get_calendars()) c where (c->>'id')::bigint = (v->>'id')::bigint) then
+        raise exception 'calendar_types CT7c: la pantalla ve el calendario compartido';
+    end if;
+    perform pg_temp.as_user(1);
+    raise notice 'ok CT7c: share home → 0 filas calendar_user para la cuenta de pantalla del hogar';
 
     perform pg_temp.as_user(3);
     n0 := (select count(*) from calendar);

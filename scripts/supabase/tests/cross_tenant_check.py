@@ -408,7 +408,7 @@ commit;
 # TDL_A12 (por defecto 20; el builder usa 3). Sin variables, comportamiento idéntico al previo.
 XT_ONLY = {x.strip().upper() for x in os.environ.get("XT_ONLY", "").split(",") if x.strip()}
 # Casos que debe ejecutar la suite completa (sin XT_ONLY); medido en un run limpio (CI la exige).
-EXPECTED_CASES = 487  # 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
+EXPECTED_CASES = 488  # 487 + DP4b (R1-03: share home sin filas para la pantalla); 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
                       # con y sin rango, XC2 control de A, XC3 detalle, XC4 share home ajeno, XC5 persona de B, XC6
                       # defaults de B, XC7 calendario de B, XC8 alarm_off, XC9 RPC directa); D4 no cambia el conteo
                       # (los 2 casos «B rpc get_calendars» descartan el «Cumpleaños» del hogar personal de B).
@@ -3046,6 +3046,16 @@ if dp_tok:
     check("DP3b la cuenta de la pantalla tiene una sola membresía (sin hogar personal propio)", n_mem == "1", f"memberships={n_mem}")
     st_u, _ = edge("PATCH", "/home/display/update", {"id": dp_id, "calendar_ids": [cal], "task_list_ids": [lst]}, a_tok, home=home_a)
     check("DP4 A selecciona calendario y lista para su pantalla → 200", st_u == 200, f"status={st_u}")
+    # R1-03 de calendario-tipos-base (0056, D-027 a): share 'home' no da acceso a la cuenta de la pantalla
+    st_sh, body_sh = edge("POST", "/calendar/create", {"name": "XT-Share-Home", "share": "home"}, a_tok, home=home_a)
+    sh_id = parse(body_sh).get("id") if st_sh in (200, 201) else None
+    n_dp = psql(f"select count(*) from calendar_user cu join home_display d on d.app_user_id = cu.user_id "
+                f"where d.id = {dp_id} and cu.calendar_id = {int(sh_id or 0)}")
+    st_dcal, body_dcal = edge("GET", "/calendar", None, dp_tok)
+    check("DP4b A crea un calendario con share home → 0 filas calendar_user de la pantalla y no lo ve en GET /calendar",
+          isinstance(sh_id, int) and n_dp == "0" and st_dcal == 200
+          and sh_id not in [c.get("id") for c in parse(body_dcal)],
+          f"status={st_sh} id={sh_id} filas_pantalla={n_dp} cal={st_dcal}")
     # 0050 (marcar hecho): la pantalla completa tareas de su lista y no las edita
     st_dc, body_dc = edge("PATCH", "/task/complete", {"id": tsk, "completed": True}, dp_tok)
     check("DM1 la pantalla completa una tarea de su lista → 200", st_dc == 200 and parse(body_dc).get("completed_at") is not None,
