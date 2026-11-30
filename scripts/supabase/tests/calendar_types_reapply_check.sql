@@ -35,7 +35,7 @@ insert into ract_expected values
     ('fn_auth_user_created()', '3f84a363cb6e231a1ecf8934d2465592'),
     ('get_calendars()', 'd32abe447de5e0e167c24dfa42641681'),
     ('get_event_detail(bigint)', '5b9dea05c67d534c35c3fa5d6dc31ff2'),
-    ('get_events(text,text,boolean,text,boolean,bigint,bigint,text,integer,integer,text,boolean)', 'cae67568e4b4fd2ab6fec79ffabdc895'),
+    ('get_events(text,text,boolean,text,boolean,bigint,bigint,text,integer,integer,text,boolean)', '560426f5417187fd076d3e920c659edd'),
     ('set_event_alarm(bigint,integer,text,boolean)', '2d3be23d0c10590855e930b4b6f27584'),
     ('update_calendar(bigint,text,text,boolean,boolean,jsonb)', '910be8d46ad60b2a3ece8f1b59104723'),
     ('update_event(bigint,text,text,integer,jsonb,text,text,boolean,boolean,text,text,boolean,text,boolean,jsonb,integer,boolean,boolean)', '39cad684814a7675db5a93d561e71f55');

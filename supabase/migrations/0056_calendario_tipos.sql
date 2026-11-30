@@ -27,9 +27,15 @@
 -- fila lleva el id de la serie y `date_at` = fecha y hora de la ocurrencia; occurrence_date y years son
 -- claves nuevas. La ocurrencia k es ancla + k años/meses (Postgres recorta al último día del mes). En
 -- update, si `date_at` es una ocurrencia de la serie guardada se conserva el ancla (ancla protegida).
+-- Tope (R1-04, D-027 b): en rango cerrado, como mucho 500 ocurrencias por serie (las primeras ≥ start);
+-- el resto se trunca sin error. Solo end parte del menor de end y recurrence_until (R1-02). `years` solo
+-- con details.year entero en 1..9999 (si no, null), y `year` se valida en todos los tipos (R1-01, D-027 c).
+-- Pendiente para la fase 05 (D-027 d, R1-05): el marco pide solo start (hace 12 meses) y recibiría una sola
+-- ocurrencia por serie; debe pedir rango cerrado antes de que haya series en uso.
 --
 -- D4: create_home y fn_auth_user_created (alta sin código) crean el calendario «Cumpleaños» (birthday)
--- del owner (fn_create_default_calendars). Los hogares existentes no cambian.
+-- del owner (fn_create_default_calendars). Los hogares existentes no cambian. share 'home' nunca da filas
+-- calendar_user a cuentas de pantalla (R1-03, D-027 a).
 --
 -- Firmas nuevas por DROP + CREATE con DEFAULT en los parámetros nuevos (patrón 0030): las llamadas antiguas
 -- siguen resolviendo. get_events (invoker, language sql), get_event_detail, get_calendars, create_home y
@@ -146,7 +152,8 @@ end $$;
 -- details de un evento según los `fields` del tipo: objeto ≤ 4 KB; obligatorios → '<Tipo> <clave> is
 -- required' (p. ej. 'Birthday name is required'); text 1..max; year entero 1900..año actual; person =
 -- persona del MISMO hogar que el calendario (guarda cross-tenant, 'Invalid person'). Claves fuera de
--- `fields` se permiten.
+-- `fields` se permiten, salvo `year`: en cualquier tipo (también 'general', con details libres), si viene
+-- (no null ni texto vacío) es un entero 1900..año actual (R1-01 de la revisión: `years` de get_events).
 create or replace function fn_validate_event_details(p_type text, p_home_id bigint, p_details jsonb) returns void
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -157,6 +164,18 @@ declare
 begin
     if p_details is null or jsonb_typeof(p_details) <> 'object' or octet_length(p_details::text) > 4096 then
         raise exception 'Invalid details' using errcode = 'P0001';
+    end if;
+    -- R1-01: `year` validado en todos los tipos (mismo criterio que el campo year de birthday)
+    v_val := p_details -> 'year';
+    if v_val is not null and jsonb_typeof(v_val) <> 'null'
+       and not (jsonb_typeof(v_val) = 'string' and btrim(v_val #>> '{}') = '') then
+        if jsonb_typeof(v_val) <> 'number' then
+            raise exception 'Invalid details' using errcode = 'P0001';
+        end if;
+        v_num := (v_val #>> '{}')::numeric;
+        if v_num <> trunc(v_num) or v_num < 1900 or v_num > extract(year from now()) then
+            raise exception 'Invalid details' using errcode = 'P0001';
+        end if;
     end if;
     for v_field in
         select f.value from calendar_type ct, jsonb_array_elements(ct.fields) with ordinality f(value, ord)
@@ -330,12 +349,17 @@ end $$;
 
 -- Comparte un calendario con todas las cuentas actuales del hogar salvo p_except_user (D5): viewer con
 -- can_edit = true, widget/dashboard true. Mismo on conflict que set_calendar_user_access (0029).
+-- Nunca las cuentas de pantalla (home_member.kind = 'display' o con fila en home_display, D-027 a): su
+-- selección de calendarios es solo de display.manage (home_display_calendar, 0049/0054).
 create or replace function fn_share_calendar_with_home(p_calendar_id bigint, p_home_id bigint, p_except_user bigint)
 returns void language sql security definer set search_path = public as $$
     insert into calendar_user (calendar_id, user_id, role, widget, dashboard, home_id, can_edit)
     select p_calendar_id, hm.app_user_id, 'viewer', true, true, p_home_id, true
     from home_membership hm
     where hm.home_id = p_home_id and hm.app_user_id is distinct from p_except_user
+      and not exists (select 1 from home_member m
+                      where m.home_id = p_home_id and m.app_user_id = hm.app_user_id and m.kind = 'display')
+      and not exists (select 1 from home_display d where d.app_user_id = hm.app_user_id)
     order by hm.app_user_id
     on conflict (calendar_id, user_id) do update set can_edit = excluded.can_edit
 $$;
@@ -978,7 +1002,9 @@ language sql stable set search_path = public as $$
                    o.occ as row_at, e.end_date, ae.alarm, e.created_at, e.updated_at,
                    e.all_day, e.recurrence, e.recurrence_until, e.notes, e.details,
                    c.type as calendar_type, o.occ::date as occurrence_date,
+                   -- R1-01: years solo con details.year entero en 1..9999; fuera de rango = null, nunca error
                    case when e.recurrence = 'yearly' and jsonb_typeof(e.details -> 'year') = 'number'
+                             and (e.details ->> 'year')::numeric between 1 and 9999
                              and (e.details ->> 'year')::numeric = trunc((e.details ->> 'year')::numeric)
                         then extract(year from o.occ)::integer - (e.details ->> 'year')::numeric::integer
                    end as years,
@@ -1009,8 +1035,9 @@ language sql stable set search_path = public as $$
                             else extract(year from e.recurrence_until)::int * 12 + extract(month from e.recurrence_until)::int end as pu
             ) p
             cross join lateral (
+                -- solo end (R1-02): el periodo de partida es el menor de end y recurrence_until
                 select case when b.lo is not null then greatest(0, p.plo - p.pa)
-                            else greatest(0, p.phi - p.pa - 1) end as k_lo
+                            else greatest(0, least(p.phi, coalesce(p.pu, p.phi)) - p.pa - 1) end as k_lo
             ) kl
             cross join lateral (
                 select x.occ
@@ -1018,9 +1045,11 @@ language sql stable set search_path = public as $$
                     select e.date_at + case when e.recurrence = 'yearly' then make_interval(years => g.k)
                                             else make_interval(months => g.k) end as occ,
                            g.k
+                    -- rango cerrado: como mucho 500 ocurrencias por serie (R1-04, truncado sin error)
                     from generate_series(
                         kl.k_lo,
-                        least(case when b.hi is not null then p.phi - p.pa else kl.k_lo + 1 end,
+                        least(case when b.hi is not null then least(p.phi - p.pa, kl.k_lo + 500)
+                                   else kl.k_lo + 1 end,
                               coalesce(p.pu - p.pa, 2147483647))
                     ) g(k)
                 ) x
@@ -1028,7 +1057,7 @@ language sql stable set search_path = public as $$
                   and (b.lo is null or x.occ >= b.lo)
                   and (b.hi is null or x.occ <= b.hi)
                 order by case when b.lo is null then -x.k else x.k end
-                limit case when b.lo is not null and b.hi is not null then null else 1 end
+                limit case when b.lo is not null and b.hi is not null then 500 else 1 end
             ) o
             where e.recurrence is not null
               and e.calendar_id in (select fn_visible_calendar_ids())

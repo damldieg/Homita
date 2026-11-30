@@ -457,15 +457,21 @@ respuestas con claves nuevas al final; la Edge no envía a la RPC ningún parám
 - **Ruta nueva:** `GET /calendar/type` → lista del catálogo (`code`, `name`, `icon`, `color`, `defaults`,
   `fields`, `sort`), ordenada por `sort`.
 - **Calendarios:** `POST /calendar/create` acepta `type` (código del catálogo; sin `color`, el del tipo) y
-  `share: "home"` (todas las cuentas del hogar con edición; exige `calendar.manage`). `PATCH /calendar/update`
+  `share: "home"` (todas las cuentas del hogar con edición salvo las pantallas, cuya selección sigue siendo
+  de `display.manage`; exige `calendar.manage`). `PATCH /calendar/update`
   con la clave `defaults` (solo owner): `recurrence`, `all_day`, `alarm`, `title_template`; el resto de claves
   pasan a ser opcionales. Sin `defaults`, validación PHP de siempre. Las respuestas añaden `type` y `defaults`.
 - **Eventos:** `POST /event/create` y `PATCH /event/update` aceptan `all_day`, `recurrence` (`yearly`|`monthly`,
   `""`/null = sin repetición), `recurrence_until`, `notes`, `details` (objeto; con él el título es opcional en
   create y sale de la plantilla del tipo), `event_alarm` (aviso del evento para todos) y `alarm_off`. En update,
   clave ausente = conserva. `alarm` sigue siendo el aviso propio. Un evento de rutina no admite recurrencia.
+  `details.year`, si llega, es un entero 1900..año actual en cualquier tipo (si no, 400 `Invalid details`).
 - **Lectura:** `GET /event` devuelve una fila por ocurrencia en rango cerrado (`id` de la serie, `date_at` de la
-  ocurrencia, `occurrence_date`, `years`) y una por serie en rangos abiertos; `alarm` es el aviso efectivo
+  ocurrencia, `occurrence_date`, `years`) y una por serie en rangos abiertos (solo `end_date` = la última ≤ end
+  y ≤ `recurrence_until`). **Tope:** en rango cerrado, como mucho 500 ocurrencias por serie (las primeras ≥
+  start; el resto se trunca sin error). `years` es null si `details.year` no es un entero 1..9999. Pendiente
+  para la fase del dashboard (D-027 d): el marco pide solo `start_date` y recibiría una ocurrencia por serie;
+  debe pedir rango cerrado antes de que haya series en uso. `alarm` es el aviso efectivo
   (propio → evento → calendario → tipo) y `alarm_source` dice de dónde sale. `GET /event/detail` devuelve la
   serie (ancla).
 - **«Sin aviso»:** `PATCH /event/alarm` con `alarm_off: true`; `alarm: null` borra el aviso propio y vuelve a

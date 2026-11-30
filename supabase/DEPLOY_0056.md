@@ -26,6 +26,20 @@ hogares que se creen a partir del merge nacen con un calendario «Cumpleaños» 
 clientes viejos programan el aviso de un cumpleaños `all_day` a las 00:00 (solo con eventos creados por
 clientes nuevos en hogares nuevos).
 
+**Límites y restricciones (revisión de riesgo, D-027):**
+
+- En rango cerrado, `get_events` devuelve como mucho **500 ocurrencias por serie** (las primeras ≥ start; el
+  resto se trunca sin error). Rango máximo de la Edge (2001–2286) con 50 series mensuales, medido en local:
+  25.000 filas en 3,4–3,8 s y 13,8 MB (sin tope eran 171.124 filas y 25 s), por debajo del `statement_timeout`
+  de 8 s de `authenticated`. Con volúmenes de familia (decenas de series) y rangos normales no cambia nada.
+- `share: 'home'` nunca da filas `calendar_user` a cuentas de pantalla (`home_member.kind = 'display'` o con
+  `home_display`); la selección del marco sigue siendo de `display.manage`.
+- `years` solo con `details.year` entero en 1..9999 (si no, null); `details.year` se valida en todos los tipos.
+- Solo `end_date` parte del menor de end y `recurrence_until` (series terminadas salen en «Pasados»).
+- **Pendiente para la fase 05 (dashboard), D-027 d / R1-05:** el marco pide solo `start_date` (hace 12 meses)
+  y recibiría una sola ocurrencia por serie; debe pedir rango cerrado `[monthStart, +N]` antes de que haya
+  series en uso. No afecta al despliegue (hoy no hay series).
+
 ## P. Despliegue
 
 ```sh
@@ -111,7 +125,7 @@ fn_apply_event_alarm(bigint,bigint,date,integer,bigint)                         
 fn_auth_user_created()                                                             3f84a363cb6e231a1ecf8934d2465592
 get_calendars()                                                                    d32abe447de5e0e167c24dfa42641681
 get_event_detail(bigint)                                                           5b9dea05c67d534c35c3fa5d6dc31ff2
-get_events(text,text,boolean,text,boolean,bigint,bigint,text,integer,integer,text,boolean)  cae67568e4b4fd2ab6fec79ffabdc895
+get_events(text,text,boolean,text,boolean,bigint,bigint,text,integer,integer,text,boolean)  560426f5417187fd076d3e920c659edd
 set_event_alarm(bigint,integer,text,boolean)                                       2d3be23d0c10590855e930b4b6f27584
 update_calendar(bigint,text,text,boolean,boolean,jsonb)                            910be8d46ad60b2a3ece8f1b59104723
 update_event(bigint,text,text,integer,jsonb,text,text,boolean,boolean,text,text,boolean,text,boolean,jsonb,integer,boolean,boolean)  39cad684814a7675db5a93d561e71f55
