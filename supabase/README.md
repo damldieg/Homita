@@ -119,6 +119,7 @@ app; el refresco queda para una fase posterior):
 | `migrations/0039_task_hidden_at.sql` | Change `ocultar-completadas-3-dias` (D-025): columna `task.hidden_at` (`timestamptz` nullable, `completed_at + 3 días` en UTC, CHECK `task_hidden_at_consistent`) con backfill de las completadas; `get_tasks` deja fuera las ocultas y `get_task_detail` y las escrituras sobre una oculta dan `Not Found` (500, como una inexistente). Mismas firmas y shapes; la Edge no cambia. Ver «Ocultar completadas (0039, D-025)». Reversa: `scripts/supabase/rollback/rollback_0039.sql` (solo se pierde `hidden_at`, derivable), **antes** que `rollback_0038` (orden LIFO 0039 → 0038 → 0037 → 0035; `rollback_0038` aborta mientras exista `task.hidden_at`). Despliegue en `supabase/DEPLOY_0039.md` |
 | `migrations/0040_task_list_position.sql` | Change `lista-prioritaria-inicio`: `task_list.position integer null` (check `> 0`, global por hogar), backfill por hogar (`created_at, id`), `get_task_lists` con la clave aditiva `position` y orden `position` asc nulls last, `name`, `id`, y RPC `reorder_task_lists(bigint[])`. Ver «Orden de listas (0040)». Reversa: `scripts/supabase/rollback/rollback_0040.sql` (se pierde el orden elegido) |
 | `migrations/0056_calendario_tipos.sql` | Change `calendario-tipos-base` (D-026): catálogo `calendar_type` (general, birthday), `calendar.type/defaults`, series (`recurrence` yearly/monthly, ocurrencias calculadas al leer en `get_events`), `all_day`, `notes`, `details`, aviso del evento y aviso efectivo (`alarm` + `alarm_source`), «sin aviso» (`event_user.alarm_off`), `share: 'home'` y calendario «Cumpleaños» en hogares nuevos. Ver «Tipos de calendario (0056)». Reversa: `scripts/supabase/rollback/rollback_0056.sql` (**pierde series, notas, details y avisos de evento**), antes que `rollback_0030`/`rollback_0027` (orden LIFO). Despliegue en `supabase/DEPLOY_0056.md` |
+| `migrations/0057_calendario_conversion.sql` | Change `calendario-tipos-conversion`: conversión de un calendario `general` a un tipo con serie (hoy `birthday`) con vista previa (`dry_run`), copia previa y reversa. Aditiva: tabla `calendar_type_conversion` (copia, RLS sin policies + revokes), helpers internos `fn_calendar_fold`/`fn_calendar_title_name` y RPC `convert_calendar_type`/`revert_calendar_type_conversion`; nada existente se toca. Ver «Conversión de tipo de calendario (0057)». Reversa: `scripts/supabase/rollback/rollback_0057.sql` (**pierde las copias**: las conversiones aplicadas dejan de poder revertirse; aborta si quedan sin revertir salvo force), **antes** que `rollback_0056` (orden LIFO; la guarda de `rollback_0056` aborta con `'0057'` registrada). Despliegue en `supabase/DEPLOY_0057.md` |
 | `migrations/0045_menus_compra.sql` | Change `menus-compra` (fase 3 del planificador): `shopping_item`, `recipe_ingredient.optional`, `meal_plan.shopping_revision`, kinds nuevos de `client_request`, RPC de la compra y sincronización con el menú aceptado. Ver «Compra del menú (0045)». Reversa: `scripts/supabase/rollback/rollback_0045_menus_compra.sql` (**pierde la compra**), **antes** que `rollback_0044` (orden LIFO) |
 
 ## Edge Function `functions/api/`
@@ -476,6 +477,74 @@ respuestas con claves nuevas al final; la Edge no envía a la RPC ningún parám
   serie (ancla).
 - **«Sin aviso»:** `PATCH /event/alarm` con `alarm_off: true`; `alarm: null` borra el aviso propio y vuelve a
   heredar.
+
+## Conversión de tipo de calendario (0057)
+
+Extensión **aditiva** (D-008): convierte un calendario `general` con eventos puntuales a un tipo con
+serie (hoy `birthday`), con vista previa, copia previa y reversa. No reemplaza ninguna tabla, columna,
+firma ni función existente: crea `calendar_type_conversion` (la copia), dos helpers internos y dos RPC.
+Las dos rutas son aditivas (fuera de las 43 legacy).
+
+- **Rutas nuevas:** `POST /calendar/convert` (body `calendar_id`, `type`, `dry_run` opcional) y
+  `POST /calendar/convert/revert` (`calendar_id`), junto a `GET /calendar/type`. Ambas con Bearer y
+  contexto de hogar por defecto (la cabecera `X-Home-Id`, si llega, se valida; la RPC resuelve el hogar
+  del calendario). `Not Found` → 500 como el resto de `calendar/*`.
+- **RPC:** `convert_calendar_type(p_calendar_id, p_type, p_dry_run default true)` y
+  `revert_calendar_type_conversion(p_calendar_id)`. Authz (A1/D-026): owner **y** `calendar.manage`,
+  como `defaults` de `PATCH /calendar/update`; viewer con o sin `can_edit` → 403 `Not Allowed`;
+  calendario de otro hogar o sin ACL → `Not Found` (sin oráculo, también entre tenants).
+- **Vista previa:** `dry_run` ausente, null o true → devuelve el plan por evento y **no escribe nada**.
+  La salida tiene la misma forma en vista previa y aplicación (`conversion_id` null en preview):
+  `{"calendar_id", "type", "dry_run", "conversion_id", "converted", "skipped", "events", "duplicates"}`;
+  cada `event` lleva `id, title, date_at, action, reason, name, new_date_at, recurrence` (fechas
+  `YYYY-MM-DD HH24:MI:SS` como el resto del contrato).
+- **Plan por evento** (`order by date_at, id`): de rutina → `skip`/`routine`; de varios días
+  (`end_date`) → `skip`/`multi_day`; ya serie (`recurrence`) → `skip`/`recurring` (A2/A3: no se cambia
+  su semántica ni se viola ninguna constraint). El resto se convierte: `all_day` true, `date_at` a las
+  00:00 del mismo día, `recurrence` la del tipo, `details.name` extraído del título (prefijos
+  «Cumpleaños de», «Cumple de», «Cumpleaños», «Cumple», mayúsculas/tildes indiferentes; sin prefijo el
+  título recortado; nada tras el prefijo o vacío → null, nunca `''`) sin pisar un `name` existente no
+  vacío (A5); `year` nunca se escribe; `title`, `notes`, `alarm`, `end_date` y `recurrence_until` sin
+  tocar. Un calendario sin eventos se convierte igual (0/0).
+- **Duplicados (solo informe, Q3/A4):** entre los convert con nombre, mismo nombre plegado y mismo
+  día-mes (incluye el mismo año). El más antiguo (`date_at, id`) se conserva y el resto sale en
+  `duplicates` con `duplicate_of`; ningún evento se modifica ni se borra por ser duplicado.
+- **Avisos (A8/Q5):** la conversión no escribe nada en `event_user`. El aviso propio existente sigue
+  como anulación propia (`alarm_source 'own'`) y el resto hereda al leer como en 0056; una cuenta con
+  `alarm` null y `alarm_off` false pasa a heredar el aviso del tipo (0 min, 09:00 en `birthday`).
+- **Aplicada:** en la misma transacción, cabecera de la copia (`previous = to_jsonb(calendar.*)`),
+  un detalle por evento convertido (`previous = to_jsonb(event.*)` capturado **antes** del update,
+  `applied_updated_at` después), los updates y `calendar.type`; `defaults` sin tocar (el revert
+  detecta una edición posterior, R1-01).
+- **Reversa estricta (A6):** `revert_calendar_type_conversion` restaura el calendario (`type`,
+  `defaults`, `updated_at`) y cada evento convertido (`title, date_at, all_day, recurrence,
+  recurrence_until, details, updated_at`) **byte a byte** desde la copia (`jsonb_populate_record`) y
+  borra la copia (A7: sin datos personales tras revertir; se puede convertir de nuevo). Deriva →
+  **409 `Conversion changed`** sin escribir nada: tipo o `defaults` del calendario cambiados tras
+  convertir, evento convertido borrado (`event_id null`, `on delete set null`) o editado
+  (`updated_at <> applied_updated_at`). Los eventos creados después no bloquean. Sin conversión →
+  400 `Nothing to revert`.
+- **Copia y datos personales:** `calendar_type_conversion` lleva títulos, notas y details de los
+  eventos. RLS activa **sin policies** y revoke a `public`/`anon`/`authenticated`: solo la alcanzan
+  las RPC `security definer` del owner; `GET /rest/v1/calendar_type_conversion` no devuelve filas. Se
+  borra al revertir o al borrar el calendario (cascade).
+- **Errores nuevos (Edge):** 400 `Invalid dry_run`, `Invalid conversion type`, `Calendar type
+  unchanged`, `Nothing to revert`; 409 `Conversion changed`. Validación de entrada: sin `calendar_id`
+  o `type` ausente/inválido → 400 local; `dry_run` no booleano (ni 0/1) → 400 `Invalid dry_run`.
+- **Informe previo:** `scripts/supabase/precheck/precheck_0057_cumple.sql` (solo lectura,
+  autocontenido, parametrizado por email con `<tu-email>` de placeholder) lista los calendarios
+  «cumple…» de la cuenta y la acción prevista por evento; misma salida que la vista previa (CV12).
+  Despliegue y rollback en `supabase/DEPLOY_0057.md`.
+- **Rollback:** `rollback_0057.sql` (idempotente) borra solo los objetos de 0057 y **pierde las
+  copias** (las conversiones aplicadas dejan de poder revertirse; los eventos siguen válidos bajo
+  0056). Aborta si queda alguna conversión sin revertir, salvo
+  `set homita.rollback_0057_force = 'on'` en la misma sesión (decisión del usuario). Orden LIFO:
+  **antes** que `rollback_0056` (su guarda aborta mientras `'0057'` esté registrada). La fila `'0057'`
+  de `schema_migrations` no se borra.
+- **Pruebas:** `scripts/supabase/tests/calendar_conversion_check.sql` (CV1-CV12), ida y vuelta en
+  `calendar_conversion_rollback_check.sql` (RCV1-RCV4) y `calendar_conversion_reapply_check.sql`
+  (RACV1), test Deno `functions/api/tests/calendar_convert_test.ts`, `contract_check.py`
+  (`CASES_CONVERT`, +20) y `cross_tenant_check.py` (XC10-XC15).
 
 ## Orden de listas (0040)
 
