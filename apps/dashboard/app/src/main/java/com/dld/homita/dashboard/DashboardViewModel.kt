@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dld.homita.dashboard.data.Api
+import com.dld.homita.dashboard.data.withDismissed
 import com.dld.homita.dashboard.data.CompleteTaskRequest
 import com.dld.homita.dashboard.data.Completion
 import com.dld.homita.dashboard.data.CompletionOutcome
@@ -661,9 +662,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(personFilter = person) }
     }
 
-    /** Cierra el aviso de vencimiento de [key] (N4): no vuelve tras reiniciar el marco. */
-    fun dismissDue(key: String) {
-        val dismissed = _state.value.dismissedDue + key
+    /** Cierra un grupo de avisos de vencimiento con todas sus [keys] (N4): no vuelven tras reiniciar el marco. */
+    fun dismissDue(keys: List<String>) {
+        val dismissed = _state.value.dismissedDue.withDismissed(keys)
         store.dismissedDue = dismissed
         _state.update { it.copy(dismissedDue = store.dismissedDue) }
     }

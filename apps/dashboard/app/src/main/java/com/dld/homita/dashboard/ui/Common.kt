@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -221,6 +222,38 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             .padding(horizontal = 40.dp, vertical = 34.dp),
         content = content
     )
+}
+
+/** Tarjeta común de las pantallas de pared: fondo `Card`, radio 32 y padding 34/28. */
+@Composable
+fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .background(Palette.Card, RoundedCornerShape(32.dp))
+            .padding(horizontal = 34.dp, vertical = 28.dp),
+        content = content
+    )
+}
+
+/** Nombres en píldoras del color de cada persona. */
+@Composable
+fun PersonPills(persons: List<Person>?, modifier: Modifier = Modifier) {
+    if (persons.isNullOrEmpty()) return
+    val tap = LocalPersonTap.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        persons.forEach { person ->
+            Text(
+                person.name,
+                style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(parseColor(person.color), RoundedCornerShape(14.dp))
+                    .clickable { tap(person) }
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
+            )
+        }
+    }
 }
 
 @Composable
