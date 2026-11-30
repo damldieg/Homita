@@ -3,7 +3,7 @@
 import { getInput, type ContractInput } from "./contract.ts";
 import {
     errAlarmInvalid, errAlarmOffWithAlarm, errInvalidAlarmOff, errInvalidAllDay, errInvalidCalendarType,
-    errInvalidDefaults, errInvalidDetails, errInvalidNotes, errInvalidRecurrence, errInvalidRecurrenceUntil,
+    errInvalidDefaults, errInvalidDetails, errInvalidDryRun, errInvalidNotes, errInvalidRecurrence, errInvalidRecurrenceUntil,
     errInvalidShare, errRecurrenceUntilRange, errClientRequestIdInvalid, errEventEndDate, errInvalidDueAt, errInvalidPriority, errFeedbackInvalid, errEventEndDateRange, errPersonIdsIds, errPersonIdsList, errPersonInvalid,
     errRoutineActive, errRoutineDate, errRoutineDateRange, errRoutineDaysRange, errRoutineDaysRequired,
     errRoutineFrequency, errRoutineInterval, errRoutineTime, errRoutineTitleRequired,
@@ -197,6 +197,16 @@ export const calendarDefaultsOf = (input: ContractInput): Record<string, unknown
     const v = input.defaults;
     if (v === null || typeof v !== "object" || Array.isArray(v)) return errInvalidDefaults();
     return v as Record<string, unknown>;
+};
+
+// dry_run de POST /calendar/convert (0057): ausente o null → true (la vista previa es el default,
+// igual que p_dry_run en la RPC); booleano JSON o 0/1; cualquier otra cosa → 400 sin llamar a la RPC.
+export const dryRunOf = (input: ContractInput): boolean | Response => {
+    const v = getInput(input, "dry_run");
+    if (v === null) return true;
+    if (typeof v === "boolean") return v;
+    if (v === 0 || v === 1) return v === 1;
+    return errInvalidDryRun();
 };
 
 export type RoutineValues = {

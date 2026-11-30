@@ -82,6 +82,14 @@ const RPC_STATUS: Record<string, number> = {
     "Invalid notes": 400,
     "Invalid alarm_off": 400,
     "Alarm must be null when alarm_off is true": 400,
+    // 0057 (calendario-tipos-conversion): conversión de tipo. Validación → 400; la deriva del
+    // revert (evento editado/borrado o calendario cambiado tras convertir) → 409 para que el
+    // cliente distinga «relee y decide» de un 400 de validación (como 0044).
+    "Invalid conversion type": 400,
+    "Calendar type unchanged": 400,
+    "Nothing to revert": 400,
+    "Conversion changed": 409,
+    "Invalid dry_run": 400,
 };
 
 // Router::error de PHP: InvalidArgumentException → 400; el resto → 500 con el mensaje
@@ -217,6 +225,8 @@ export const errAlarmOffWithAlarm = (): Response => error("Alarm must be null wh
 export const errInvalidCalendarType = (): Response => error("Invalid calendar type", 400);
 export const errInvalidShare = (): Response => error("Invalid share", 400);
 export const errInvalidDefaults = (): Response => error("Invalid defaults", 400);
+// 0057 (calendario-tipos-conversion): dry_run de POST /calendar/convert; mismo mensaje que la Edge
+export const errInvalidDryRun = (): Response => error("Invalid dry_run", 400);
 
 // event (Event*.php)
 export const errEventIdRequired = (): Response => error("Event ID is required", 400);
