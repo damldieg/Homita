@@ -24,8 +24,9 @@ remota. La auditoría completa, con los hallazgos numerados (U, N, A, C, Q), est
 | 04 | [04-dashboard-marcar-hecho](prompts/04-dashboard-marcar-hecho.md) | Completar tareas con un toque y filtrar por persona | Confirma si la pantalla escribe | 02 y 03 |
 | 05 | [05-dashboard-actualizacion-remota](prompts/05-dashboard-actualizacion-remota.md) | Actualizar las pantallas sin ADB | Sí, dónde se publica la APK | 03 |
 | 06 | [06-dashboard-menu-compra](prompts/06-dashboard-menu-compra.md) | Pantalla Menú rediseñada (Semana) y Compra en la pared, con marcar comprado | Sí, capturas de la fase A antes de la fase B | 03 y 04 |
+| 07 | [07-dashboard-pared-legible](prompts/07-dashboard-pared-legible.md) | Hoy, Menú › Semana y Compra legibles a distancia (maqueta en el prompt) | No | 06 |
 
-Orden: 01 ∥ 02 → 03 → 04 → 05; el 06 puede ir en cuanto 03 y 04 estén en master. El 01 y el 02 pueden ir en paralelo porque no tocan los mismos ficheros
+Orden: 01 ∥ 02 → 03 → 04 → 05; el 06 puede ir en cuanto 03 y 04 estén en master, y el 07 después del 06. El 01 y el 02 pueden ir en paralelo porque no tocan los mismos ficheros
 salvo `DashboardViewModel.kt`; si los lanzas a la vez, fusiona primero el 01.
 
 ## Antes de empezar, decide
