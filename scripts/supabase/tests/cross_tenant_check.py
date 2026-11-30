@@ -408,7 +408,11 @@ commit;
 # TDL_A12 (por defecto 20; el builder usa 3). Sin variables, comportamiento idéntico al previo.
 XT_ONLY = {x.strip().upper() for x in os.environ.get("XT_ONLY", "").split(",") if x.strip()}
 # Casos que debe ejecutar la suite completa (sin XT_ONLY); medido en un run limpio (CI la exige).
-EXPECTED_CASES = 476  # 406 (404 + 2 de la pantalla del hogar, 0054) + 47 del MCP de Claude (fase 3, organizar: 2 de preparación (B y la persona con cuenta de A), 17 de hogar
+EXPECTED_CASES = 487  # 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
+                      # con y sin rango, XC2 control de A, XC3 detalle, XC4 share home ajeno, XC5 persona de B, XC6
+                      # defaults de B, XC7 calendario de B, XC8 alarm_off, XC9 RPC directa); D4 no cambia el conteo
+                      # (los 2 casos «B rpc get_calendars» descartan el «Cumpleaños» del hogar personal de B).
+                      # Antes: 406 (404 + 2 de la pantalla del hogar, 0054) + 47 del MCP de Claude (fase 3, organizar: 2 de preparación (B y la persona con cuenta de A), 17 de hogar
                       # ajeno en las 17 herramientas, 2 de B intacto, 1 de «sin XT-X», 15 de ids de B con hogar propio, 1 de B intacto, 1 de compartir con una
                       # persona de B y 9 de controles positivos de A) + 23 del MCP de Claude (fase 2: la lista de 20 herramientas sustituye a la de 12; 1 de preparación de B, 8 de hogar ajeno en
                       # las herramientas de escritura, 1 de B intacto, 7 de ids de B con hogar propio, 1 de B intacto y 5 de controles
@@ -890,7 +894,12 @@ for name, rpc_name in [
     ("B rpc get_routines → []", "get_routines"),
 ]:
     res = rpc_direct(rpc_name, {}, b_tok)
-    check(name, res[0] == 200 and parse(res[1]) == [], repr(res)[:200])
+    rows = parse(res[1]) if res[0] == 200 else None
+    if rpc_name == "get_calendars" and isinstance(rows, list):
+        # 0056 (D4): B tiene su «Cumpleaños» en su hogar personal; de A, nada.
+        rows = [c for c in rows if not (isinstance(c, dict) and c.get("home_id") == home_b
+                                        and c.get("type") == "birthday" and c.get("name") == "Cumpleaños")]
+    check(name, res[0] == 200 and rows == [], repr(res)[:200])
 # B tiene su persona 1:1 en su hogar personal (0023/0027): solo propias, ninguna de A.
 res = rpc_direct("get_persons", {}, b_tok)
 persons_b = parse(res[1]) if res[0] == 200 else None
@@ -1111,7 +1120,8 @@ res = edge("PATCH", "/calendar/update", {"id": cal, "name": "XT-Cal", "color": "
                                         "widget": False}, b_tok)
 check("viewer PATCH /calendar/update solo flags propias → 200", res[0] == 200, repr(res)[:200])
 cals = rpc_direct("get_calendars", {}, b_tok)
-names = sorted(c.get("name") for c in parse(cals[1])) if cals[0] == 200 else None
+# 0056 (D4): fuera el «Cumpleaños» del hogar personal de B (no es de A)
+names = sorted(c.get("name") for c in parse(cals[1]) if c.get("home_id") != home_b) if cals[0] == 200 else None
 check("B rpc get_calendars → SOLO el compartido (sin XT-Privado de A)", names == ["XT-Cal"], repr(cals)[:200])
 expect("viewer GET /calendar/detail del privado de A → Not Found (0 fugas)",
        edge("GET", f"/calendar/detail?id={priv}", None, b_tok), NOT_FOUND)
