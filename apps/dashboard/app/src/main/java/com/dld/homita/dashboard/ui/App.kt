@@ -101,7 +101,7 @@ fun DashboardApp(
     onLoadWeek: (LocalDate) -> Unit,
     settings: SettingsCallbacks,
     onPeek: () -> Unit,
-    onDismissDue: (String) -> Unit,
+    onDismissDue: (List<String>) -> Unit,
     onLogoTap: () -> Unit,
     onToggleTask: (Task) -> Unit,
     onUndoTask: (Int) -> Unit,
@@ -130,7 +130,7 @@ private fun DashboardContent(
     onLoadWeek: (LocalDate) -> Unit,
     settings: SettingsCallbacks,
     onPeek: () -> Unit,
-    onDismissDue: (String) -> Unit,
+    onDismissDue: (List<String>) -> Unit,
     onLogoTap: () -> Unit,
     onToggleTask: (Task) -> Unit,
     onUndoTask: (Int) -> Unit,
@@ -191,7 +191,7 @@ private fun DashboardContent(
                     Page.Calendar -> CalendarScreen(state, onLoadWeek)
                     Page.Weather -> WeatherScreen(state)
                     Page.Tasks -> TasksScreen(state, onToggleTask)
-                    Page.Menu -> MenuScreen(state, actions.shiftMenu, actions.toggleShopping, actions.undoShopping)
+                    Page.Menu -> MenuScreen(state, actions.shiftMenu, actions.toggleShopping)
                     Page.Settings -> SettingsScreen(state, actions, settings)
                 }
             }
@@ -212,7 +212,13 @@ private fun DashboardContent(
             }
         }
         }
-        state.pending.keys.lastOrNull()?.let { taskId ->
+        // Píldora inferior común. Prioridad: la tarea marcada manda sobre la compra (la tarea no guarda cuándo se marcó,
+        // así que no se puede elegir la más reciente); si no hay tarea, la última compra marcada, con el rótulo según
+        // si el toque la marcó o la devolvió a la lista.
+        val undo: Pair<String, () -> Unit>? = state.pending.keys.lastOrNull()?.let { taskId -> "Tarea marcada" to { onUndoTask(taskId) } }
+            ?: state.shoppingPending.values.maxByOrNull { it.createdAt }
+                ?.let { (if (it.checked) "Compra marcada" else "Devuelto a la lista") to { actions.undoShopping() } }
+        undo?.let { (label, onUndo) ->
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
                     .height(64.dp)
@@ -220,8 +226,8 @@ private fun DashboardContent(
                     .padding(start = 28.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Tarea marcada", style = Type.Small.copy(color = Palette.Card))
-                Box(Modifier.heightIn(min = 64.dp).clickable { onUndoTask(taskId) }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = Type.Small.copy(color = Palette.Card))
+                Box(Modifier.heightIn(min = 64.dp).clickable(onClick = onUndo).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
                     Text("Deshacer", style = Type.Small.copy(color = Palette.Card, fontWeight = FontWeight.SemiBold))
                 }
             }

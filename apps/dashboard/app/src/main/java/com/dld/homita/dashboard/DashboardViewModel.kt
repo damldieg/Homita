@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dld.homita.dashboard.data.Api
+import com.dld.homita.dashboard.data.withDismissed
 import com.dld.homita.dashboard.data.CompleteTaskRequest
 import com.dld.homita.dashboard.data.Completion
 import com.dld.homita.dashboard.data.CompletionOutcome
@@ -108,6 +109,8 @@ data class UiState(
     /** Primer día de la semana del hogar (1 = lunes … 7 = domingo) y franjas que usa (null = todas). */
     val weekStartDay: Int = 1,
     val enabledSlots: Set<String>? = null,
+    /** Hora (`HH:mm`) de cada franja según el perfil; las que no la tienen no aparecen. */
+    val slotTimes: Map<String, String> = emptyMap(),
     /** false si el servidor niega el menú (403/400): Menú sale de la barra. */
     val menuAccess: Boolean = true,
     /** Compra del hogar (solo lectura) que se ve junto al menú. */
@@ -519,7 +522,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             _state.update {
                 it.copy(
                     weekStartDay = profile.week_start_day?.takeIf { d -> d in 1..7 } ?: 1,
-                    enabledSlots = profile.slots?.filter { s -> s.enabled }?.mapNotNull { s -> s.slot }?.toSet()
+                    enabledSlots = profile.slots?.filter { s -> s.enabled }?.mapNotNull { s -> s.slot }?.toSet(),
+                    slotTimes = profile.slots.orEmpty()
+                        .mapNotNull { s -> s.slot?.let { slot -> s.time?.takeIf { t -> t.isNotBlank() }?.let { t -> slot to t } } }
+                        .toMap()
                 )
             }
         }
@@ -661,9 +667,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(personFilter = person) }
     }
 
-    /** Cierra el aviso de vencimiento de [key] (N4): no vuelve tras reiniciar el marco. */
-    fun dismissDue(key: String) {
-        val dismissed = _state.value.dismissedDue + key
+    /** Cierra un grupo de avisos de vencimiento con todas sus [keys] (N4): no vuelven tras reiniciar el marco. */
+    fun dismissDue(keys: List<String>) {
+        val dismissed = _state.value.dismissedDue.withDismissed(keys)
         store.dismissedDue = dismissed
         _state.update { it.copy(dismissedDue = store.dismissedDue) }
     }

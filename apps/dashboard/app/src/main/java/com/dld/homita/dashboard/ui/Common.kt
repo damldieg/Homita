@@ -1,6 +1,8 @@
 package com.dld.homita.dashboard.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -30,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -208,6 +213,10 @@ fun EmptyState(icon: ImageVector, tint: Color, title: String, subtitle: String, 
     }
 }
 
+/** Formas pequeñas compartidas: celda destacada (16 dp) y etiqueta (12 dp). */
+val CellShape = RoundedCornerShape(16.dp)
+val TagShape = RoundedCornerShape(12.dp)
+
 @Composable
 fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(2.dp).background(Palette.Line))
@@ -221,6 +230,106 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             .padding(horizontal = 40.dp, vertical = 34.dp),
         content = content
     )
+}
+
+/**
+ * Tarjeta común de las pantallas de pared: fondo [color] (por defecto `Card`), radio 32 y padding 34/28 por defecto.
+ * [border] dibuja un anillo interior (p. ej. el día de hoy en Semana).
+ */
+@Composable
+fun Card(
+    modifier: Modifier = Modifier,
+    color: Color = Palette.Card,
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 34.dp, vertical = 28.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(32.dp)
+    Column(
+        modifier
+            .background(color, shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+/** Selector segmentado de 84 dp: la opción activa en `Ink`; [badges] (índice a número) pinta una píldora `Sage` si es > 0. */
+@Composable
+fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, badges: Map<Int, Int> = emptyMap()) {
+    Row(
+        modifier
+            .height(84.dp)
+            .clip(RoundedCornerShape(42.dp))
+            .background(Palette.Card, RoundedCornerShape(42.dp))
+            .border(1.dp, Palette.CardBorder, RoundedCornerShape(42.dp)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            Row(
+                Modifier
+                    .height(84.dp)
+                    .clip(RoundedCornerShape(42.dp))
+                    .background(if (active) Palette.Ink else Color.Transparent, RoundedCornerShape(42.dp))
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(label, style = Type.Body.copy(color = if (active) Palette.Card else Palette.Ink, fontWeight = FontWeight.Medium), maxLines = 1)
+                // Hueco de la insignia siempre reservado y de ancho fijo: el segmentado no cambia con los dígitos (0–99)
+                if (badges.isNotEmpty()) {
+                    val count = badges[index]?.takeIf { it > 0 }
+                    Box(Modifier.widthIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                        if (count != null) {
+                            Box(Modifier.widthIn(min = 44.dp).clip(CircleShape).background(Palette.Sage).padding(horizontal = 12.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                Text("$count", style = Type.Small.copy(color = Palette.Card, fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Botón redondo de 84 dp con un icono de 40 dp; atenuado y sin pulsación si no está [enabled]. */
+@Composable
+fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier
+            .size(84.dp)
+            .alpha(if (enabled) 1f else 0.3f)
+            .clip(CircleShape)
+            .background(Palette.Card, CircleShape)
+            .border(1.dp, Palette.CardBorder, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = Palette.Ink, modifier = Modifier.size(40.dp))
+    }
+}
+
+/** Nombres en píldoras del color de cada persona. */
+@Composable
+fun PersonPills(persons: List<Person>?, modifier: Modifier = Modifier) {
+    if (persons.isNullOrEmpty()) return
+    val tap = LocalPersonTap.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        persons.forEach { person ->
+            Text(
+                person.name,
+                style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(parseColor(person.color), RoundedCornerShape(14.dp))
+                    .clickable { tap(person) }
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -242,7 +351,7 @@ fun PersonChips(persons: List<Person>?, modifier: Modifier = Modifier) {
                     .padding(horizontal = 14.dp, vertical = 5.dp)
             ) {
                 Dot(color, 12)
-                Text(person.name, style = Type.Tiny.copy(color = Palette.Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(person.name, style = Type.Small.copy(color = Palette.Ink, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

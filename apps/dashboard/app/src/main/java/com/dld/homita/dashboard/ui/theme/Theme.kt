@@ -27,6 +27,8 @@ object Palette {
     val Danger = Color(0xFFC8243B)
     val Rain = Color(0xFF2F80ED)
     val Warm = Color(0xFFE9B44C)
+    /** Ámbar oscuro: texto legible sobre `Warm` al 20 % (píldora «SOBRAS»). */
+    val WarmDark = Color(0xFF8A5A00)
     val Night = Color(0xFF5B6B9A)
     val Highlight = Color(0xFFF6ECDD)
     val Offline = Color(0xFFB5A99A)

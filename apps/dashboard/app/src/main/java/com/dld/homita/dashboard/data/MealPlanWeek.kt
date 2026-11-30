@@ -3,6 +3,9 @@ package com.dld.homita.dashboard.data
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 
 /** Semana del menú (`GET /meal/plan`, 0044-0048): solo lo que la pantalla muestra. `status`: draft | accepted. */
@@ -31,7 +34,9 @@ data class MealProfileSafe(
 
 data class MealProfileSlot(
     val slot: String? = null,
-    val enabled: Boolean = false
+    val enabled: Boolean = false,
+    /** Hora de la franja (`HH:mm`); ausente si el perfil no la fija. */
+    val time: String? = null
 )
 
 /** Compra del hogar (`GET /shopping`, 0044/0046): solo lo que el marco enseña. */
@@ -93,7 +98,49 @@ object MealWeekGrid {
             .mapNotNull { it.title?.trim()?.takeIf { t -> t.isNotEmpty() } }
             .takeIf { it.isNotEmpty() }
             ?.joinToString(" · ")
+
+    private val LEFTOVERS_PREFIX = Regex("^sobras de(\\s+|$)", RegexOption.IGNORE_CASE)
+
+    /** Quita «Sobras de » solo si el título empieza así (sin distinguir mayúsculas); puede quedar vacío. */
+    fun stripLeftovers(title: String): String = title.trim().replace(LEFTOVERS_PREFIX, "")
+
+    /** Minutos tras la hora de una franja en los que aún se considera «AHORA». */
+    const val ONGOING_WINDOW_MIN = 30L
+
+    /**
+     * Franja actual o próxima de hoy, con la hora de referencia [now] (la de `ReferenceClock`, no la del sistema).
+     * Regla única para todas las franjas: la última que ya empezó es «AHORA» mientras no hayan pasado más de
+     * [ONGOING_WINDOW_MIN] min desde su hora (se evalúa antes de pasar a la siguiente); si no, la «PRÓXIMA» es la
+     * primera con hora ≥ ahora. null si hoy no está en [days] o no queda ninguna franja con hora.
+     */
+    fun currentSlot(
+        slotTimes: Map<String, String>,
+        visibleSlots: List<String>,
+        days: List<LocalDate>,
+        now: LocalDateTime
+    ): CurrentSlot? {
+        val local = now.truncatedTo(ChronoUnit.MINUTES)
+        val today = local.toLocalDate()
+        if (today !in days) return null
+        val timed = visibleSlots.mapNotNull { slot ->
+            val time = slotTimes[slot]
+            MealsTodayState.parseTime(time)?.let { Triple(slot, time.orEmpty(), it) }
+        }.sortedBy { it.third }
+        if (timed.isEmpty()) return null
+        val nowTime = local.toLocalTime()
+        val started = timed.lastOrNull { it.third <= nowTime }
+        if (started != null && ChronoUnit.MINUTES.between(started.third, nowTime) <= ONGOING_WINDOW_MIN) {
+            return CurrentSlot(today, started.first, started.second, ongoing = true)
+        }
+        val index = MealsTodayState.firstUpcoming(timed.map { it.third }, nowTime)
+        if (index < 0) return null
+        val (slot, text, _) = timed[index]
+        return CurrentSlot(today, slot, text, ongoing = false)
+    }
 }
+
+/** Franja que se marca en la semana: [ongoing] = «AHORA»; si no, «PRÓXIMA» a las [time]. */
+data class CurrentSlot(val day: LocalDate, val slot: String, val time: String, val ongoing: Boolean)
 
 /** Resumen de la compra: lo que queda, lo comprado y de dónde viene. «Ya lo tenéis» no cuenta como pendiente. */
 data class ShoppingSummary(val pending: Int, val done: Int, val skipped: Int, val fromMenu: Int, val manual: Int) {
@@ -102,7 +149,7 @@ data class ShoppingSummary(val pending: Int, val done: Int, val skipped: Int, va
 
 /** Secciones de la compra en el orden de la tienda, con su nombre en español (como la app de control). */
 object ShoppingSections {
-    private val ORDER = listOf(
+    val ORDER = listOf(
         "verdura", "fruta", "carne", "embutido", "pescado", "marisco", "lacteos", "huevos", "legumbres",
         "cereales", "panaderia", "despensa", "aceites", "especias", "bebidas", "congelados", "otros"
     )
@@ -140,6 +187,21 @@ object ShoppingSections {
 
     /** Los que se listan: los «ya lo tengo» solo cuentan en el resumen. */
     fun listed(items: List<ShoppingWebItem>): List<ShoppingWebItem> = items.filter { it.state != "skipped" }
+
+    /** Pendientes y comprados (con el marcado superpuesto aplicado); los «ya lo tengo» quedan fuera. */
+    data class Partition(val pending: List<ShoppingWebItem>, val done: List<ShoppingWebItem>)
+
+    fun partition(items: List<ShoppingWebItem>, overlay: Map<Long, Boolean> = emptyMap()): Partition {
+        val (done, pending) = listed(withOverlay(items, overlay)).partition { isDone(it) }
+        return Partition(pending, done)
+    }
+
+    /** Las secciones solo se rotulan cuando los pendientes caen en dos o más. */
+    fun showSections(pending: List<ShoppingWebItem>): Boolean =
+        pending.map { item -> item.section?.takeIf { it in ORDER } ?: "otros" }.distinct().size >= 2
+
+    /** Columnas de la lista de pendientes: 2 si hay más de 8, si no 1. */
+    fun pendingColumns(count: Int): Int = if (count > 8) 2 else 1
 
     /** Artículos listados, agrupados por sección en el orden de la tienda; pendientes primero y luego por nombre. */
     fun group(items: List<ShoppingWebItem>): List<Pair<String, List<ShoppingWebItem>>> {
