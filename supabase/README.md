@@ -118,6 +118,7 @@ app; el refresco queda para una fase posterior):
 | `migrations/0038_task_create_person_access.sql` | Change `asignar-alta-lista`: `create_task` (misma firma de 5 argumentos, `create or replace`) solo acepta en `p_person_ids` personas con cuenta y con fila en `task_list_user` de la lista; si no, 400 `Invalid person` sin crear la tarea. `update_task` no cambia. Ver «Acceso a la lista al crear (0038)». Reversa: `scripts/supabase/rollback/rollback_0038.sql` (restaura el cuerpo de 0037; sin datos), **antes** que `rollback_0037` (orden LIFO 0038 → 0037 → 0035). Despliegue en `supabase/DEPLOY_0038.md` |
 | `migrations/0039_task_hidden_at.sql` | Change `ocultar-completadas-3-dias` (D-025): columna `task.hidden_at` (`timestamptz` nullable, `completed_at + 3 días` en UTC, CHECK `task_hidden_at_consistent`) con backfill de las completadas; `get_tasks` deja fuera las ocultas y `get_task_detail` y las escrituras sobre una oculta dan `Not Found` (500, como una inexistente). Mismas firmas y shapes; la Edge no cambia. Ver «Ocultar completadas (0039, D-025)». Reversa: `scripts/supabase/rollback/rollback_0039.sql` (solo se pierde `hidden_at`, derivable), **antes** que `rollback_0038` (orden LIFO 0039 → 0038 → 0037 → 0035; `rollback_0038` aborta mientras exista `task.hidden_at`). Despliegue en `supabase/DEPLOY_0039.md` |
 | `migrations/0040_task_list_position.sql` | Change `lista-prioritaria-inicio`: `task_list.position integer null` (check `> 0`, global por hogar), backfill por hogar (`created_at, id`), `get_task_lists` con la clave aditiva `position` y orden `position` asc nulls last, `name`, `id`, y RPC `reorder_task_lists(bigint[])`. Ver «Orden de listas (0040)». Reversa: `scripts/supabase/rollback/rollback_0040.sql` (se pierde el orden elegido) |
+| `migrations/0056_calendario_tipos.sql` | Change `calendario-tipos-base` (D-026): catálogo `calendar_type` (general, birthday), `calendar.type/defaults`, series (`recurrence` yearly/monthly, ocurrencias calculadas al leer en `get_events`), `all_day`, `notes`, `details`, aviso del evento y aviso efectivo (`alarm` + `alarm_source`), «sin aviso» (`event_user.alarm_off`), `share: 'home'` y calendario «Cumpleaños» en hogares nuevos. Ver «Tipos de calendario (0056)». Reversa: `scripts/supabase/rollback/rollback_0056.sql` (**pierde series, notas, details y avisos de evento**), antes que `rollback_0030`/`rollback_0027` (orden LIFO). Despliegue en `supabase/DEPLOY_0056.md` |
 | `migrations/0045_menus_compra.sql` | Change `menus-compra` (fase 3 del planificador): `shopping_item`, `recipe_ingredient.optional`, `meal_plan.shopping_revision`, kinds nuevos de `client_request`, RPC de la compra y sincronización con el menú aceptado. Ver «Compra del menú (0045)». Reversa: `scripts/supabase/rollback/rollback_0045_menus_compra.sql` (**pierde la compra**), **antes** que `rollback_0044` (orden LIFO) |
 
 ## Edge Function `functions/api/`
@@ -447,6 +448,28 @@ existentes; solo añade la clave `end_date` a las respuestas de evento.
 - **Fuera de alcance:** las vistas por día (Agenda/Inicio de iOS, vista semanal y puntos del mes
   del dashboard) siguen mostrando el evento solo en su día de inicio; la app iOS muestra el rango
   («10 nov → 20 nov») en la fila del evento y en el editor.
+
+## Tipos de calendario (0056, D-026)
+
+Extensión **aditiva** del contrato PHP-compat (D-008): un cliente que no manda las claves nuevas ve las mismas
+respuestas con claves nuevas al final; la Edge no envía a la RPC ningún parámetro nuevo si la clave no llega.
+
+- **Ruta nueva:** `GET /calendar/type` → lista del catálogo (`code`, `name`, `icon`, `color`, `defaults`,
+  `fields`, `sort`), ordenada por `sort`.
+- **Calendarios:** `POST /calendar/create` acepta `type` (código del catálogo; sin `color`, el del tipo) y
+  `share: "home"` (todas las cuentas del hogar con edición; exige `calendar.manage`). `PATCH /calendar/update`
+  con la clave `defaults` (solo owner): `recurrence`, `all_day`, `alarm`, `title_template`; el resto de claves
+  pasan a ser opcionales. Sin `defaults`, validación PHP de siempre. Las respuestas añaden `type` y `defaults`.
+- **Eventos:** `POST /event/create` y `PATCH /event/update` aceptan `all_day`, `recurrence` (`yearly`|`monthly`,
+  `""`/null = sin repetición), `recurrence_until`, `notes`, `details` (objeto; con él el título es opcional en
+  create y sale de la plantilla del tipo), `event_alarm` (aviso del evento para todos) y `alarm_off`. En update,
+  clave ausente = conserva. `alarm` sigue siendo el aviso propio. Un evento de rutina no admite recurrencia.
+- **Lectura:** `GET /event` devuelve una fila por ocurrencia en rango cerrado (`id` de la serie, `date_at` de la
+  ocurrencia, `occurrence_date`, `years`) y una por serie en rangos abiertos; `alarm` es el aviso efectivo
+  (propio → evento → calendario → tipo) y `alarm_source` dice de dónde sale. `GET /event/detail` devuelve la
+  serie (ancla).
+- **«Sin aviso»:** `PATCH /event/alarm` con `alarm_off: true`; `alarm: null` borra el aviso propio y vuelve a
+  heredar.
 
 ## Orden de listas (0040)
 
