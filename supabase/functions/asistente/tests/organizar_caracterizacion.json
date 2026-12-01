@@ -774,8 +774,8 @@
      "ruta": "event/create",
      "cuerpo": {
       "calendar_id": 10,
-      "title": "Cena",
       "date_at": "2026-12-01 20:30:00",
+      "title": "Cena",
       "alarm": 10,
       "person_ids": [
        20
@@ -805,8 +805,8 @@
      "ruta": "event/create",
      "cuerpo": {
       "calendar_id": 11,
-      "title": "Viaje",
       "date_at": "2026-12-01 09:00:00",
+      "title": "Viaje",
       "end_date": "2026-12-05"
      }
     }
@@ -1566,7 +1566,7 @@
   "crear_calendario sin con quién": {
    "valor": {
     "falta": [
-     "con quién se comparte (o solo para ti)"
+     "con quién se comparte (o solo para ti o para todo el hogar)"
     ]
    },
    "llamadas": []
@@ -1575,7 +1575,7 @@
    "valor": {
     "falta": [
      "nombre",
-     "con quién se comparte (o solo para ti)"
+     "con quién se comparte (o solo para ti o para todo el hogar)"
     ]
    },
    "llamadas": []
@@ -1778,6 +1778,253 @@
    "valor": {
     "ok": false,
     "error": "Ya no existe."
+   },
+   "llamadas": []
+  },
+  "crear_evento cumpleaños": {
+   "valor": {
+    "ok": true,
+    "hecho": "Creado el evento «Cumpleaños»",
+    "id": 1,
+    "calendario": "Cumpleaños",
+    "inicio": "2026-03-14 00:00:00"
+   },
+   "cambios": [
+    {
+     "tipo": "evento",
+     "id": 1,
+     "op": "crear"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "POST",
+     "ruta": "event/create",
+     "cuerpo": {
+      "calendar_id": 12,
+      "date_at": "2026-03-14 00:00:00",
+      "all_day": true,
+      "recurrence": "yearly",
+      "details": {
+       "name": "Carmen",
+       "year": 1948
+      }
+     }
+    }
+   ]
+  },
+  "crear_evento cumpleaños sin de_quien": {
+   "valor": {
+    "falta": [
+     "de quién es"
+    ]
+   },
+   "llamadas": []
+  },
+  "crear_evento cumpleaños de_quien persona del hogar": {
+   "valor": {
+    "ok": true,
+    "hecho": "Creado el evento «Cumpleaños»",
+    "id": 1,
+    "calendario": "Cumpleaños",
+    "inicio": "2026-03-14 00:00:00"
+   },
+   "cambios": [
+    {
+     "tipo": "evento",
+     "id": 1,
+     "op": "crear"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "POST",
+     "ruta": "event/create",
+     "cuerpo": {
+      "calendar_id": 12,
+      "date_at": "2026-03-14 00:00:00",
+      "all_day": true,
+      "recurrence": "yearly",
+      "details": {
+       "name": "Carmen",
+       "person_id": 20,
+       "year": 1960
+      }
+     }
+    }
+   ]
+  },
+  "crear_evento cumpleaños de_quien fuera del hogar": {
+   "valor": {
+    "falta": [
+     "de quién es"
+    ]
+   },
+   "llamadas": []
+  },
+  "editar_evento cumpleaños de_quien": {
+   "valor": {
+    "ok": true,
+    "hecho": "Editado el evento «Cumpleaños de Carmen García»",
+    "id": 7
+   },
+   "cambios": [
+    {
+     "tipo": "evento",
+     "id": 7,
+     "op": "editar"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "GET",
+     "ruta": "event/detail",
+     "cuerpo": {
+      "id": 7
+     }
+    },
+    {
+     "metodo": "PATCH",
+     "ruta": "event/update",
+     "cuerpo": {
+      "id": 7,
+      "title": "Cumpleaños de Carmen García",
+      "date_at": "2026-03-14 00:00:00",
+      "alarm": 0,
+      "details": {
+       "name": "Carmen García",
+       "year": 1948
+      }
+     }
+    }
+   ]
+  },
+  "editar_evento cumpleaños anio": {
+   "valor": {
+    "ok": true,
+    "hecho": "Editado el evento «Cumpleaños de Carmen»",
+    "id": 7
+   },
+   "cambios": [
+    {
+     "tipo": "evento",
+     "id": 7,
+     "op": "editar"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "GET",
+     "ruta": "event/detail",
+     "cuerpo": {
+      "id": 7
+     }
+    },
+    {
+     "metodo": "PATCH",
+     "ruta": "event/update",
+     "cuerpo": {
+      "id": 7,
+      "title": "Cumpleaños de Carmen",
+      "date_at": "2026-03-14 00:00:00",
+      "alarm": 0,
+      "details": {
+       "name": "Carmen",
+       "year": 1950
+      }
+     }
+    }
+   ]
+  },
+  "crear_calendario con tipo": {
+   "valor": {
+    "ok": true,
+    "hecho": "Creado el calendario «Cumples»",
+    "id": 1,
+    "compartido_con": "solo contigo"
+   },
+   "cambios": [
+    {
+     "tipo": "calendario",
+     "id": 1,
+     "op": "crear"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "POST",
+     "ruta": "calendar/create",
+     "cuerpo": {
+      "name": "Cumples",
+      "type": "birthday"
+     }
+    }
+   ]
+  },
+  "crear_calendario para todo el hogar": {
+   "valor": {
+    "ok": true,
+    "hecho": "Creado el calendario «Salud»",
+    "id": 1,
+    "compartido_con": "todo el hogar",
+    "color": "#6923E2"
+   },
+   "cambios": [
+    {
+     "tipo": "calendario",
+     "id": 1,
+     "op": "crear"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "POST",
+     "ruta": "calendar/create",
+     "cuerpo": {
+      "name": "Salud",
+      "color": "#6923E2",
+      "share": "home"
+     }
+    }
+   ]
+  },
+  "crear_calendario tipo y todo el hogar": {
+   "valor": {
+    "ok": true,
+    "hecho": "Creado el calendario «Cumples»",
+    "id": 1,
+    "compartido_con": "todo el hogar"
+   },
+   "cambios": [
+    {
+     "tipo": "calendario",
+     "id": 1,
+     "op": "crear"
+    }
+   ],
+   "llamadas": [
+    {
+     "metodo": "POST",
+     "ruta": "calendar/create",
+     "cuerpo": {
+      "name": "Cumples",
+      "type": "birthday",
+      "share": "home"
+     }
+    }
+   ]
+  },
+  "crear_calendario tipo inexistente": {
+   "valor": {
+    "falta": [
+     "tipo"
+    ],
+    "opciones": [
+     {
+      "code": "birthday",
+      "nombre": "Cumpleaños"
+     }
+    ]
    },
    "llamadas": []
   }
