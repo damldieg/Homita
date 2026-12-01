@@ -29,6 +29,7 @@ const ESPERADAS: Record<string, string> = {
     "rutina-editar": "Editar rutina / Eliminar rutina",
     "calendarios": "Calendario › Calendarios",
     "calendario-nuevo": "Nuevo calendario (§5 Calendario)",
+    "tipos-calendario": "Tipos de calendario, repetición y aviso por defecto",
     "calendario-editar": "Editar calendario / Eliminar calendario",
     "color-calendario": "Color de calendario, lista y persona",
     // Compartir y asignar
