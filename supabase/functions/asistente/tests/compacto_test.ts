@@ -16,6 +16,26 @@ Deno.test("evento compacto: forma exacta con ISO local", () => {
     };
     assertEquals(compactarEvento(e, TZ), {
         tipo: "evento", id: 5, titulo: "Dentista", inicio: "2026-11-24T18:30:00+01:00", fin: null, calendario: "Familia", personas: ["Ana"],
+        todo_el_dia: false, repite: "nunca", ocurrencia: null, edad: null,
+    });
+});
+
+Deno.test("evento de cumpleaños (serie yearly): todo_el_dia, repite, ocurrencia y edad desde details.year", () => {
+    const e = {
+        id: 6, calendar_id: 2, routine_id: null, title: "Cumpleaños de Leo", date_at: "2019-03-14 00:00:00", end_date: null,
+        calendar_name: "Cumples", calendar_color: "#fff", alarm: 0, persons: [],
+        all_day: true, recurrence: "yearly", recurrence_until: null, notes: null,
+        details: { name: "Leo", year: 2019 }, calendar_type: "birthday",
+        occurrence_date: "2027-03-14", years: 8,
+    };
+    assertEquals(compactarEvento(e, TZ), {
+        tipo: "evento", id: 6, titulo: "Cumpleaños de Leo", inicio: "2019-03-14T00:00:00+01:00", fin: null,
+        calendario: "Cumples", personas: [], todo_el_dia: true, repite: "anual", ocurrencia: "2027-03-14", edad: 8,
+    });
+    assertEquals(compactarEvento({ ...e, recurrence: "monthly", occurrence_date: "2027-04-14", years: null }, TZ).repite, "mensual");
+    assertEquals(compactarEvento({ ...e, all_day: false, recurrence: "", occurrence_date: null }, TZ), {
+        tipo: "evento", id: 6, titulo: "Cumpleaños de Leo", inicio: "2019-03-14T00:00:00+01:00", fin: null,
+        calendario: "Cumples", personas: [], todo_el_dia: false, repite: "nunca", ocurrencia: null, edad: 8,
     });
 });
 
@@ -50,8 +70,9 @@ Deno.test("listas, personas y calendarios compactos", () => {
     assertEquals(compactarPersona({ id: 1, name: "Ana", kind: "adult", app_user_id: 8 }), { id: 1, nombre: "Ana", tipo: "adult", tiene_cuenta: true });
     assertEquals(compactarPersona({ id: 2, name: "Urki", kind: "pet", app_user_id: null }).tiene_cuenta, false);
     assertEquals(compactarCalendario({ id: 1, name: "Trabajo", can_edit: true }, ["Ana"]), {
-        id: 1, nombre: "Trabajo", compartido_con: ["Ana"], puedo_editar: true,
+        id: 1, nombre: "Trabajo", compartido_con: ["Ana"], puedo_editar: true, tipo: null,
     });
+    assertEquals(compactarCalendario({ id: 2, name: "Cumples", can_edit: true, type: "birthday" }, ["Ana"]).tipo, "birthday");
 });
 
 Deno.test("nombres truncados a 80 caracteres", () => {

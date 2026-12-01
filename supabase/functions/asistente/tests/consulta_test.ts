@@ -79,6 +79,24 @@ Deno.test("ver_eventos compacta y avisa hay_mas con 51 filas", async () => {
     assertEquals(r.elementos[0].tipo, "evento");
 });
 
+Deno.test("ver_eventos: cumple lejano en rango cerrado devuelve la ocurrencia con edad y todo_el_dia", async () => {
+    const serie = {
+        id: 6, calendar_id: 2, routine_id: null, title: "Cumpleaños de Leo", date_at: "2019-03-14 00:00:00", end_date: null,
+        calendar_name: "Cumples", calendar_color: "#fff", alarm: 0, persons: [],
+        all_day: true, recurrence: "yearly", recurrence_until: null, notes: null,
+        details: { name: "Leo", year: 2019 }, calendar_type: "birthday",
+        occurrence_date: "2027-03-14", years: 8,
+    };
+    const { ctx, llamadas } = montar({ event: [serie] });
+    const r = await run("ver_eventos", { desde: "2026-12-01", hasta: "2027-11-30" }, ctx);
+    assertEquals(llamadas[0].ruta, "event");
+    assert(llamadas[0].params.start_date !== undefined && llamadas[0].params.end_date !== undefined);
+    assertEquals(r.elementos[0], {
+        tipo: "evento", id: 6, titulo: "Cumpleaños de Leo", inicio: "2019-03-14T00:00:00+01:00", fin: null,
+        calendario: "Cumples", personas: [], todo_el_dia: true, repite: "anual", ocurrencia: "2027-03-14", edad: 8,
+    });
+});
+
 Deno.test("solo_mias sin persona vinculada: lista vacía con aviso y sin pedir eventos", async () => {
     const { ctx, llamadas } = montar({ person: PERSONAS }, { appUserId: "999" });
     for (const n of ["ver_eventos", "ver_rutinas", "ver_tareas"]) {
@@ -225,7 +243,7 @@ Deno.test("ver_calendarios: compartido_con en paralelo, siempre con calendar_id,
     assert(us.every((l) => /^\d+$/.test(l.params.calendar_id ?? "")));
     assertEquals(r.elementos.length, 50);
     assertEquals(r.hay_mas, true);
-    assertEquals(r.elementos[0], { id: 1, nombre: "C1", compartido_con: ["Ana", "Leo"], puedo_editar: true });
+    assertEquals(r.elementos[0], { id: 1, nombre: "C1", compartido_con: ["Ana", "Leo"], puedo_editar: true, tipo: null });
     assertEquals(r.elementos[1].compartido_con, "no disponible");
 });
 
