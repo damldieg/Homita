@@ -151,6 +151,79 @@ Deno.test("eventos: todo_el_dia en general, repetir nunca y notas/hasta llegan a
     assertEquals(conDetalle.notes, "Reservar hotel");
 });
 
+Deno.test("eventos: editar rellena title/date_at/alarm y no manda notes/end_date/all_day/recurrence/details ausentes", async () => {
+    const cur = {
+        id: 6, title: "Cena", date_at: "2026-12-01 20:30:00", alarm: 15, end_date: "2026-12-02", notes: "nota",
+        recurrence: "yearly", recurrence_until: "2027-01-01", all_day: false, details: { name: "X" }, calendar_type: "general", event_alarm: 30,
+    };
+    const c = ctx({ calendar: [{ id: 10, name: "Familia" }] }, { "event/detail": cur });
+    assertEquals(accion(await prepararEditarEvento({ id: 6, titulo: "Cena 2" }, c)).args, {
+        id: 6, title: "Cena 2", date_at: "2026-12-01 20:30:00", alarm: 15,
+    });
+});
+
+Deno.test("eventos: editar manda notas/hasta/all_day/repetir solo si vienen", async () => {
+    const cur = { id: 6, title: "Cena", date_at: "2026-12-01 20:30:00", alarm: 15, calendar_type: "general" };
+    const c = ctx({ calendar: [{ id: 10, name: "Familia" }] }, { "event/detail": cur });
+    assertEquals(accion(await prepararEditarEvento({ id: 6, notas: "nueva", hasta: "2028-01-01", todo_el_dia: true, repetir: "mensual" }, c)).args, {
+        id: 6, title: "Cena", date_at: "2026-12-01 20:30:00", alarm: 15,
+        notes: "nueva", recurrence_until: "2028-01-01", all_day: true, recurrence: "monthly",
+    });
+});
+
+Deno.test("eventos: editar fin en una serie no manda end_date; repetir nunca sí", async () => {
+    const serie = { id: 6, title: "Cena", date_at: "2026-12-01 20:30:00", alarm: 15, recurrence: "yearly", calendar_type: "general" };
+    const c = ctx({ calendar: [{ id: 10, name: "Familia" }] }, { "event/detail": serie });
+    const conFin = accion(await prepararEditarEvento({ id: 6, fin: "2026-12-03" }, c)).args;
+    assert(!("end_date" in conFin), "serie + end_date no conviven");
+
+    const nunca = accion(await prepararEditarEvento({ id: 6, fin: "2026-12-03", repetir: "nunca" }, c)).args;
+    assertEquals(nunca.recurrence, "");
+    assertEquals(nunca.end_date, "2026-12-03");
+});
+
+Deno.test("eventos: editar de_quien/anio en tipado regenera el título y fusiona details", async () => {
+    const cur = {
+        id: 7, title: "Cumpleaños de Carmen", date_at: "2026-03-14 00:00:00", alarm: 0, calendar_type: "birthday",
+        details: { name: "Carmen", year: 1948 }, recurrence: "yearly", all_day: true,
+    };
+    const c = ctx(
+        { calendar: [{ id: 3, name: "Cumpleaños", type: "birthday", defaults: {} }], "calendar/type": [BIRTHDAY], person: [] },
+        { "event/detail": cur },
+    );
+    const nombre = accion(await prepararEditarEvento({ id: 7, de_quien: "Carmen García" }, c)).args;
+    assertEquals(nombre.title, "Cumpleaños de Carmen García");
+    assertEquals(nombre.details, { name: "Carmen García", year: 1948 });
+    assert(!("recurrence" in nombre) && !("all_day" in nombre), "recurrence/all_day ausentes se conservan");
+
+    const anio = accion(await prepararEditarEvento({ id: 7, anio: 1950 }, c)).args;
+    assertEquals(anio.details, { name: "Carmen", year: 1950 });
+    assertEquals(anio.title, "Cumpleaños de Carmen");
+});
+
+Deno.test("eventos: editar de_quien persona del hogar → name y person_id; fuera → falta sin escribir", async () => {
+    const cur = {
+        id: 7, title: "Cumpleaños de Carmen", date_at: "2026-03-14 00:00:00", alarm: 0, calendar_type: "birthday",
+        details: { name: "Carmen", year: 1948 },
+    };
+    let escrituras = 0;
+    const fuera = ctx(
+        { calendar: [{ id: 3, name: "Cumpleaños", type: "birthday", defaults: {} }], "calendar/type": [BIRTHDAY], person: [{ id: 20, name: "Lucía", home_id: 8 }] },
+        { "event/detail": cur },
+        { escribir: (metodo) => { if (metodo !== "GET") escrituras++; return Promise.resolve(respuesta(cur)); } },
+    );
+    assertEquals(valor(await prepararEditarEvento({ id: 7, de_quien: 20 }, fuera)), { falta: ["de quién es"] });
+    assertEquals(escrituras, 0);
+
+    const enCasa = ctx(
+        { calendar: [{ id: 3, name: "Cumpleaños", type: "birthday", defaults: {} }], "calendar/type": [BIRTHDAY], person: [{ id: 20, name: "Carmen", home_id: 7, app_user_id: null }] },
+        { "event/detail": cur },
+    );
+    const args = accion(await prepararEditarEvento({ id: 7, de_quien: 20, anio: 1948 }, enCasa)).args;
+    assertEquals(args.details, { name: "Carmen", person_id: 20, year: 1948 });
+    assertEquals(args.title, "Cumpleaños de Carmen");
+});
+
 Deno.test("rutinas: semanal exige días; editar reconstruye el objeto completo y hasta vacío = no termina", async () => {
     const rutina = { id: 7, title: "Regar", frequency: "weekly", interval: 2, days: [1, 3], time: "08:30:00", start_date: "2026-11-01", end_date: "2027-01-01", active: true };
     const c = ctx({ calendar: [{ id: 10, name: "Familia" }] }, { "routine/detail": rutina });

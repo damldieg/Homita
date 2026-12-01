@@ -1,5 +1,5 @@
 // Preparación de las operaciones de eventos: crear, editar y borrar.
-import { booleano, detalle, entero, enteroNoNeg, falta, filas, ids, resolverDestino, texto, YA_NO_EXISTE } from "./argumentos.ts";
+import { booleano, detalle, entero, enteroNoNeg, falta, filas, ids, objeto, resolverDestino, texto, YA_NO_EXISTE } from "./argumentos.ts";
 import { camposRequeridos, catalogoDe, defaultsDe, esTipo, renderTitulo, repetirA } from "./catalogo.ts";
 import { fraseEdicion } from "./frases.ts";
 import { paredTexto, parsearPared } from "./tiempo.ts";
@@ -147,7 +147,18 @@ export const prepararEditarEvento = async (input: Input, c: OrgCtx): Promise<Pre
     const finTxt = texto(input, "fin");
     const personas = ids(input, "persona_ids");
     const alarma = enteroNoNeg(input, "alarma_min");
-    const cambia = titulo !== undefined || inicio !== undefined || finTxt !== undefined || personas !== undefined || alarma !== undefined;
+    const todoElDia = booleano(input, "todo_el_dia");
+    const repetir = repetirA(texto(input, "repetir"));
+    const hastaTxt = texto(input, "hasta");
+    const notas = texto(input, "notas");
+    // `de_quien` es texto (nombre) o entero (persona del hogar, gana el id): → details.name / details.person_id.
+    const deQuienId = entero(input, "de_quien");
+    const deQuienNombre = deQuienId === undefined ? texto(input, "de_quien") : undefined;
+    const anioRaw = input["anio"];
+    const cambia = titulo !== undefined || inicio !== undefined || finTxt !== undefined || personas !== undefined ||
+        alarma !== undefined || todoElDia !== undefined || repetir !== undefined || hastaTxt !== undefined ||
+        notas !== undefined || deQuienId !== undefined || deQuienNombre !== undefined ||
+        (anioRaw !== undefined && anioRaw !== null);
     const pide = [id === undefined ? "evento" : "", !cambia ? "qué cambiar" : ""].filter((x) => x);
     if (pide.length) return listo(falta(pide));
     const pared = inicio === undefined ? undefined : parsearPared(inicio);
@@ -155,18 +166,76 @@ export const prepararEditarEvento = async (input: Input, c: OrgCtx): Promise<Pre
     const fin = finTxt === undefined ? undefined : finDe(finTxt);
     if (fin === null) return listo(ERROR_FIN);
     if (personas === null) return listo({ ok: false, error: "persona_ids debe ser una lista de ids." });
+    const hasta = hastaTxt === undefined ? undefined : finDe(hastaTxt);
+    if (hasta === null) return listo(ERROR_HASTA);
+
     const cur = await detalle(c, "event/detail", id!);
     if (cur === null) return listo(YA_NO_EXISTE);
     const dateAtActual = String(cur.date_at);
-    // El api exige título e inicio, y una alarma ausente la borra: se rellenan con lo actual.
+    const tipado = esTipo(cur.calendar_type);
+
+    // Año de nacimiento (details.year): mismo rango que en crear (la RPC lo repite).
+    let anio: number | undefined;
+    if (anioRaw !== undefined && anioRaw !== null) {
+        const n = entero(input, "anio");
+        const actual = c.now.getFullYear();
+        if (n === undefined || n < 1900 || n > actual) {
+            return listo({ ok: false, error: `«año» debe ser un entero entre 1900 y ${actual}.` });
+        }
+        anio = n;
+    }
+
+    // details se fusiona con cur.details cuando cambia de_quien/anio (la RPC sustituye el objeto entero).
+    let details: Obj | undefined;
+    let template: string | null = null;
+    if (tipado && (deQuienId !== undefined || deQuienNombre !== undefined || anio !== undefined)) {
+        const catalogo = await catalogoDe(c);
+        const tipo = catalogo?.find((t) => t.code === cur.calendar_type) ?? undefined;
+        const defaults = defaultsDe(tipo, undefined);
+        template = typeof defaults.title_template === "string" ? defaults.title_template : null;
+        details = { ...objeto(cur.details) };
+        if (deQuienId !== undefined) {
+            const todas = await filas(c.leer, "person");
+            if (todas === null) return listo({ ok: false, error: "No he podido leer las personas del hogar ahora mismo." });
+            const persona = personasDelHogar(todas, c.homeId).find((p) => Number(p.id) === deQuienId);
+            if (!persona) return listo(falta(["de quién es"]));
+            details.name = String(persona.name);
+            details.person_id = deQuienId;
+        } else if (deQuienNombre !== undefined) {
+            details.name = deQuienNombre;
+        }
+        if (anio !== undefined) details.year = anio;
+    }
+
+    // Título: el explícito gana; si cambia details en un calendario tipado se regenera desde la plantilla
+    // (update hace `set title = p_title`, sin fn_render_event_title); render vacío → conservar cur.title.
+    let title: unknown = titulo ?? cur.title;
+    if (titulo === undefined && details !== undefined) {
+        const regenerado = renderTitulo(template, details);
+        if (regenerado !== null) title = regenerado;
+    }
+
+    // Recurrencia efectiva para decidir end_date: la que pide el usuario o, si no, la guardada (R1-02b).
+    const recurrenciaEfectiva = repetir !== undefined ? repetir : (typeof cur.recurrence === "string" ? cur.recurrence : "");
+    const hayRecurrencia = recurrenciaEfectiva !== undefined && recurrenciaEfectiva !== "";
+
+    // (a) title/date_at/alarm siempre rellenadas de cur.*; (b) notes/end_date/recurrence_until solo si vienen;
+    // (c) all_day/recurrence/details ausentes = no enviar (conserva).
     const args: Obj = {
         id,
-        title: titulo ?? cur.title,
+        title,
         date_at: pared ? paredTexto(pared, dateAtActual.slice(11, 16)) : dateAtActual,
         alarm: alarma ?? cur.alarm ?? null,
     };
-    if (fin) args.end_date = fin;
+    if (notas !== undefined) args.notes = notas;
+    if (hasta !== undefined) args.recurrence_until = hasta;
+    if (todoElDia !== undefined) args.all_day = todoElDia;
+    if (repetir !== undefined) args.recurrence = repetir;
+    if (details !== undefined && Object.keys(details).length > 0) args.details = details;
+    // Serie + end_date no conviven (la RPC lo rechaza): solo se manda end_date si no hay recurrencia efectiva.
+    if (fin && !hayRecurrencia) args.end_date = fin;
     if (personas) args.person_ids = personas;
+
     return {
         accion: { op: "editar_evento", args, nombre: String(cur.title) },
         frase: fraseEdicion(`Edito el evento «${cur.title}»${cuando(dateAtActual)}`, [
