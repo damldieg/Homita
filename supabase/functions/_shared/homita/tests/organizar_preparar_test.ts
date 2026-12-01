@@ -240,7 +240,7 @@ Deno.test("calendarios: sin con quién → falta; sin cuenta → error sin crear
         { id: 22, name: "Yo", app_user_id: 501, home_id: 7 },
     ];
     const c = ctx({ person: personas, calendar: [{ id: 10, name: "Familia", color: "#aa0000", widget: 1, dashboard: 0 }] });
-    assertEquals(valor(await prepararCrearCalendario({ nombre: "F" }, c)), { falta: ["con quién se comparte (o solo para ti)"] });
+    assertEquals(valor(await prepararCrearCalendario({ nombre: "F" }, c)), { falta: ["con quién se comparte (o solo para ti o para todo el hogar)"] });
     const sin = valor(await prepararCrearCalendario({ nombre: "F", compartir_con: [{ persona_id: 21 }] }, c)) as { sin_cuenta: string[] };
     assertEquals(sin.sin_cuenta, ["Pedro"]);
     const ok = accion(await prepararCrearCalendario({ nombre: "F", compartir_con: [{ persona_id: 20, puede_editar: true }, { persona_id: 22 }] }, c));
@@ -250,4 +250,28 @@ Deno.test("calendarios: sin con quién → falta; sin cuenta → error sin crear
     });
     assertEquals(personaConCuenta(personas, "7", 22, "501"), { propia: true });
     assertEquals(personaConCuenta(personas, "7", 99, "501"), { error: "Esa persona ya no existe en el hogar." });
+});
+
+Deno.test("calendarios: tipo del catálogo (sin color) y para_todo_el_hogar (share:'home', nunca compartir_con)", async () => {
+    const catalogo = [{ code: "birthday", name: "Cumpleaños", color: "#E91E63" }];
+    const c = ctx({ "calendar/type": catalogo });
+
+    const conTipo = accion(await prepararCrearCalendario({ nombre: "Cumples", solo_yo: true, tipo: "birthday" }, c)).args;
+    assertEquals(conTipo, { name: "Cumples", compartir: [], type: "birthday" });
+
+    const conColor = accion(await prepararCrearCalendario({ nombre: "Cumples", solo_yo: true, tipo: "birthday", color: "#112233" }, c)).args;
+    assertEquals(conColor, { name: "Cumples", compartir: [], color: "#112233", type: "birthday" });
+
+    const hogar = accion(await prepararCrearCalendario({ nombre: "Salud", para_todo_el_hogar: true }, c)).args;
+    assertEquals(hogar, { name: "Salud", compartir: [], color: "#6923E2", share: "home" });
+
+    // `para_todo_el_hogar` gana: ignora `compartir_con` y no resuelve personas.
+    const ignorado = accion(await prepararCrearCalendario({ nombre: "Salud", para_todo_el_hogar: true, compartir_con: [{ persona_id: 99 }] }, c)).args;
+    assertEquals(ignorado, { name: "Salud", compartir: [], color: "#6923E2", share: "home" });
+
+    const hogarTipo = accion(await prepararCrearCalendario({ nombre: "Cumples", para_todo_el_hogar: true, tipo: "birthday" }, c)).args;
+    assertEquals(hogarTipo, { name: "Cumples", compartir: [], type: "birthday", share: "home" });
+
+    const malo = valor(await prepararCrearCalendario({ nombre: "X", solo_yo: true, tipo: "salud" }, c));
+    assertEquals(malo, { falta: ["tipo"], opciones: [{ code: "birthday", nombre: "Cumpleaños" }] });
 });

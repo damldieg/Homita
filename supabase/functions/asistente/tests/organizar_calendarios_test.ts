@@ -13,9 +13,9 @@ const PERSONAS = [
 ];
 const CAL = { id: 5, name: "Familia", color: "#102030", widget: 1, dashboard: 0, can_edit: true, upcoming_event_count: 3 };
 
-const montar = (resp = {}) => {
+const montar = (resp = {}, leer: Record<string, unknown> = {}) => {
     const e = escritorFalso({ "POST calendar/create": ok({ id: 40 }, 201), ...resp });
-    const ctx = ctxDe({ escribir: e.escribir, leer: lectorFalso({ person: PERSONAS, calendar: [CAL] }), secretoConfirmacion: SECRETO, turno: { escrituras: 1 } });
+    const ctx = ctxDe({ escribir: e.escribir, leer: lectorFalso({ person: PERSONAS, calendar: [CAL], ...leer }), secretoConfirmacion: SECRETO, turno: { escrituras: 1 } });
     return { ...e, ctx };
 };
 const valor = (r: unknown) => (r as { valor?: Record<string, unknown> }).valor ?? r as Record<string, unknown>;
@@ -23,8 +23,8 @@ const efectos = (r: unknown) => (r as Record<symbol, { tarjeta: Record<string, u
 
 Deno.test("crear_calendario sin «con quién» → falta, sin llamar", async () => {
     const { ctx, llamadas } = montar();
-    assertEquals(await crear.run({ nombre: "Fútbol" }, ctx), { falta: ["con quién se comparte (o solo para ti)"] });
-    assertEquals(await crear.run({}, ctx), { falta: ["nombre", "con quién se comparte (o solo para ti)"] });
+    assertEquals(await crear.run({ nombre: "Fútbol" }, ctx), { falta: ["con quién se comparte (o solo para ti o para todo el hogar)"] });
+    assertEquals(await crear.run({}, ctx), { falta: ["nombre", "con quién se comparte (o solo para ti o para todo el hogar)"] });
     assertEquals(llamadas.length, 0);
 });
 
@@ -57,6 +57,29 @@ Deno.test("crear_calendario: persona de otro hogar o inexistente → error", asy
     const { ctx, llamadas } = montar();
     assertEquals(valor(await crear.run({ nombre: "X", compartir_con: [{ persona_id: 14 }] }, ctx)).ok, false);
     assertEquals(llamadas.length, 0);
+});
+
+Deno.test("crear_calendario con tipo: manda type y omite el color (lo pone el api), sin PATCH", async () => {
+    const { ctx, llamadas } = montar({}, { "calendar/type": [{ code: "birthday", name: "Cumpleaños", color: "#E91E63" }] });
+    const r = await crear.run({ nombre: "Cumples", solo_yo: true, tipo: "birthday" }, ctx);
+    assertEquals(llamadas.length, 1);
+    assertEquals(llamadas[0].cuerpo, { name: "Cumples", type: "birthday" });
+    assertEquals(valor(r).compartido_con, "solo contigo");
+});
+
+Deno.test("crear_calendario con tipo inexistente → falta con el catálogo, sin llamar", async () => {
+    const { ctx, llamadas } = montar({}, { "calendar/type": [{ code: "birthday", name: "Cumpleaños" }] });
+    const r = valor(await crear.run({ nombre: "Salud", solo_yo: true, tipo: "salud" }, ctx));
+    assertEquals(r, { falta: ["tipo"], opciones: [{ code: "birthday", nombre: "Cumpleaños" }] });
+    assertEquals(llamadas.length, 0);
+});
+
+Deno.test("crear_calendario para todo el hogar: share 'home' sin compartir ni PATCH", async () => {
+    const { ctx, llamadas } = montar();
+    const r = await crear.run({ nombre: "Salud", para_todo_el_hogar: true }, ctx);
+    assertEquals(llamadas.length, 1);
+    assertEquals(llamadas[0].cuerpo, { name: "Salud", color: "#6923E2", share: "home" });
+    assertEquals(valor(r).compartido_con, "todo el hogar");
 });
 
 Deno.test("crear_calendario: el calendario creado y el fallo de compartir se reportan por separado", async () => {
