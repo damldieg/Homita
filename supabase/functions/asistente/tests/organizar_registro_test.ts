@@ -9,7 +9,7 @@ import { OPS } from "../skills/organizar/acciones.ts";
 const INDISPENSABLES: Record<string, string[]> = {
     crear_lista: ["nombre"], editar_lista: ["id"], borrar_lista: ["id"],
     crear_tarea: ["titulo"], editar_tarea: ["id"], completar_tarea: ["id"], borrar_tarea: ["id"],
-    crear_evento: ["titulo", "inicio"], editar_evento: ["id"], borrar_evento: ["id"],
+    crear_evento: ["inicio"], editar_evento: ["id"], borrar_evento: ["id"],
     crear_rutina: ["titulo", "hora", "frecuencia"], editar_rutina: ["id"], borrar_rutina: ["id"],
     crear_calendario: ["nombre"], editar_calendario: ["id"], borrar_calendario: ["id"],
 };
@@ -63,6 +63,10 @@ Deno.test("las herramientas strict de toda la petición caben en los límites de
 Deno.test("las instrucciones piden los indispensables juntos, no inventan y explican la confirmación", () => {
     const i = organizar.instrucciones;
     for (const frase of ["en una sola frase", "No inventes", "Hecho:", "confirmación en pantalla", "empieza hoy", "morado"]) {
+        assert(i.includes(frase), frase);
+    }
+    // Tipos de calendario, repetición y cumpleaños (Batch 5).
+    for (const frase of ["todo_el_dia", "repetir", "Cumpleaños", "de_quien", "anio"]) {
         assert(i.includes(frase), frase);
     }
 });

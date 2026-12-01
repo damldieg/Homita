@@ -42,6 +42,15 @@ Deno.test("la skill consulta expone herramientas de lectura sin fecha_actual", (
     }
 });
 
+Deno.test("ver_eventos y las instrucciones explican cumpleaños, ocurrencias y edad", () => {
+    const ver = consulta.herramientas.find((t) => t.name === "ver_eventos")!;
+    for (const frase of ["todo_el_dia", "edad", "ocurrencias"]) assert(ver.description.includes(frase), frase);
+    const i = consulta.instrucciones;
+    for (const frase of ["¿cuándo es el cumple de X?", "próximos cumpleaños", "12 meses", "20"]) {
+        assert(i.includes(frase), frase);
+    }
+});
+
 Deno.test("ver_eventos manda routine=false y el rango de pared (23:30 del último día dentro)", async () => {
     const { ctx, llamadas } = montar({ event: [] });
     await run("ver_eventos", { desde: "2026-11-24", hasta: "2026-11-25", buscar: null, calendario_id: 3, solo_mias: null }, ctx);
