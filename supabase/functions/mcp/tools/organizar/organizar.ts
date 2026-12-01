@@ -37,7 +37,7 @@ export const registrarOrganizar = (server: McpServer, env: Entorno): void => {
     server.registerTool("ver_eventos", {
         title: "Ver eventos",
         description:
-            `Eventos sueltos del hogar (nunca rutinas: para eso está ver_rutinas). Filtra por rango de fechas, texto, calendario y solo_mias. Sin fechas, devuelve los de hoy en adelante. ${AVISO_DATOS}`,
+            `Eventos del hogar (sueltos y ocurrencias de series; nunca rutinas: para eso está ver_rutinas). Filtra por rango de fechas, texto, calendario y solo_mias. Sin fechas, devuelve los de hoy en adelante. Devuelve también todo_el_dia y, en los cumpleaños, la edad calculada con el año de nacimiento. ${AVISO_DATOS}`,
         inputSchema: z.object({
             hogar: campoHogar,
             timezone: campoZona,
