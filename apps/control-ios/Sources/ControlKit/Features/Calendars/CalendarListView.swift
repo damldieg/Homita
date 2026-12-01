@@ -6,6 +6,14 @@ struct CalendarListView: View {
     @Bindable var store: CalendarStore
     @State private var showCreate = false
 
+    private var shouldSuggestBirthday: Bool {
+        CalendarFormModel.shouldSuggestBirthday(calendars: store.calendars, types: store.types)
+    }
+
+    private var birthdayColor: String {
+        store.types.first(where: { $0.code == "birthday" })?.color ?? Palette.accentHex
+    }
+
     var body: some View {
         List {
             if !store.hasLoaded || (store.isLoading && store.calendars.isEmpty) {
@@ -16,6 +24,38 @@ struct CalendarListView: View {
                     showCreate = true
                 }
                 .homitaRow()
+            }
+            if store.hasLoaded && !store.isLoading && shouldSuggestBirthday {
+                Section {
+                    Button {
+                        Task { await createBirthdayCalendar() }
+                    } label: {
+                        HomitaCard {
+                            HStack(spacing: 12) {
+                                Image(systemName: "gift.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(Color(hex: birthdayColor))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color(hex: birthdayColor).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Crear Cumpleaños")
+                                        .font(HomitaFont.inter(17, weight: .semibold, relativeTo: .body))
+                                        .foregroundStyle(Palette.ink)
+                                    Text("Un calendario para los cumpleaños del hogar")
+                                        .font(HomitaFont.inter(13, relativeTo: .footnote))
+                                        .foregroundStyle(Palette.inkSoft)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Palette.inkMuted)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .homitaRow()
+                    .accessibilityIdentifier("calendar.suggestBirthday")
+                }
             }
             if !store.calendars.isEmpty {
             Section {
@@ -76,7 +116,24 @@ struct CalendarListView: View {
         .refreshable {
             await store.load()
         }
+        .task {
+            await store.loadTypes()
+        }
         .errorAlert($store.errorMessage)
         .writeFailureToast($store.writeFailure)
+    }
+
+    /// Sugerencia «Crear Cumpleaños» (AC7): un toque crea un calendario `birthday` compartido con el hogar.
+    private func createBirthdayCalendar() async {
+        let draft = CalendarDraft(
+            name: "Cumpleaños",
+            color: birthdayColor,
+            widget: true,
+            dashboard: true,
+            typeCode: "birthday",
+            share: .home,
+            defaultAlarm: .absent
+        )
+        _ = await store.save(draft: draft, editing: nil)
     }
 }

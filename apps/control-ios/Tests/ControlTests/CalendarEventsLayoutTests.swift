@@ -59,7 +59,7 @@ final class CalendarEventsLayoutTests: XCTestCase {
 
     func testSpanInsideWeekIsRoundedOnBothEnds() {
         let spans = CalendarWeekLayout.spans(events: [event(1, "2026-11-10", end: "2026-11-12")], weekDays: week)
-        XCTAssertEqual(spans, [EventWeekSpan(eventId: 1, colorHex: "#0E9F6E", startColumn: 1, endColumn: 3,
+        XCTAssertEqual(spans, [EventWeekSpan(eventId: 1, rowKey: "1#", colorHex: "#0E9F6E", startColumn: 1, endColumn: 3,
                                              continuesBefore: false, continuesAfter: false, row: 0)])
     }
 
@@ -121,5 +121,43 @@ final class CalendarEventsLayoutTests: XCTestCase {
 
     func testLocaleIsSpanishSpain() {
         XCTAssertEqual(CalendarWeekLayout.locale.identifier, "es_ES")
+    }
+
+    // MARK: - AC3 ocurrencias y fila (Batch 6)
+
+    func testTwoOccurrencesOfSameSeriesProduceDistinctBars() {
+        var first = event(7, "2026-11-10", end: "2026-11-12")
+        first.occurrence_date = "2026-11-10"
+        var second = event(7, "2026-11-10", end: "2026-11-12")
+        second.occurrence_date = "2026-11-13"
+        let spans = CalendarWeekLayout.spans(events: [first, second], weekDays: week)
+        XCTAssertEqual(spans.count, 2, "dos ocurrencias del mismo id pintan dos barras")
+        XCTAssertEqual(Set(spans.map(\.rowKey)).count, 2, "rowKey distinto: no colisionan en el ForEach")
+    }
+
+    func testTimeTextIsAllDayForAllDayEvent() {
+        var allDay = event(1, "2026-11-10")
+        allDay.all_day = FlexBool(true)
+        XCTAssertEqual(CalendarWeekLayout.timeText(of: allDay), "Todo el día")
+    }
+
+    func testAgeTextReturnsCumpleWhenYearsPresent() {
+        var birthday = event(1, "2026-11-10")
+        birthday.years = FlexInt(5)
+        XCTAssertEqual(CalendarWeekLayout.ageText(of: birthday), "Cumple 5")
+        XCTAssertNil(CalendarWeekLayout.ageText(of: event(2, "2026-11-10")), "sin years no hay edad")
+    }
+
+    func testTypeIconNameFromCalendarType() {
+        let birthdayType = CalendarTypeEntry(code: "birthday", name: "Cumpleaños", icon: "gift",
+                                             color: "#EC4899", defaults: nil, fields: nil, sort: 1)
+        let birthday = CalendarEntry(id: 3, name: "Cumpleaños", color: "#EC4899", token: nil, created_at: nil,
+                                     updated_at: nil, widget: nil, dashboard: nil, upcoming_event_count: nil,
+                                     can_edit: nil, type: "birthday", defaults: nil)
+        XCTAssertEqual(CalendarWeekLayout.typeIconName(for: birthday, types: [birthdayType]), "gift")
+        let general = CalendarEntry(id: 2, name: "Familia", color: "#6923E2", token: nil, created_at: nil,
+                                    updated_at: nil, widget: nil, dashboard: nil, upcoming_event_count: nil,
+                                    can_edit: nil, type: nil, defaults: nil)
+        XCTAssertNil(CalendarWeekLayout.typeIconName(for: general, types: [birthdayType]), "sin tipo no hay icono")
     }
 }

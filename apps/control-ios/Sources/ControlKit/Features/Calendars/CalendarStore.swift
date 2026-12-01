@@ -20,6 +20,12 @@ public final class CalendarStore: WriteFailureReporting {
     public private(set) var linkedRoutines: [RoutineEntry] = []
     public private(set) var linkedLoaded = false
 
+    /// Catálogo de tipos (`GET calendar/type`, 0056). Vacío si falla o si el servidor no lo envía
+    /// (A11: solo existe «General»).
+    public private(set) var types: [CalendarTypeEntry] = []
+    /// El catálogo ya se pidió (una sola vez por store; `loadTypes` es no-op tras la primera).
+    public private(set) var typesLoaded = false
+
     private let repo: CalendarRepository
     private let events: EventRepository?
     private let routines: RoutineRepository?
@@ -66,25 +72,76 @@ public final class CalendarStore: WriteFailureReporting {
         }
     }
 
+    /// Carga el catálogo de tipos (cacheado y tolerante, A11): un fallo deja `types` vacío → solo
+    /// General. Solo se pide una vez.
+    public func loadTypes() async {
+        guard !typesLoaded else { return }
+        do {
+            types = try await repo.types()
+        } catch {
+            types = []
+        }
+        typesLoaded = true
+    }
+
+    /// Alta/edición. Devuelve el calendario creado (nil si falla o si fue una edición): la vista lo
+    /// usa para abrir el editor tras «Elegir» (A5). El aviso por defecto que difiera del tipo o del
+    /// valor actual va con un `PATCH calendar/update` y `defaults` fusionado (A6/R1-02).
     @discardableResult
-    public func save(name: String, color: String, widget: Bool, dashboard: Bool, editing: CalendarEntry?) async -> Bool {
-        await performWrite { store in
+    public func save(draft: CalendarDraft, editing: CalendarEntry?) async -> CalendarEntry? {
+        var created: CalendarEntry?
+        let ok = await performWrite { store in
             if let editing {
+                let defaults = CalendarFormModel.defaultsForEdit(editing: editing, alarm: draft.defaultAlarm)
                 _ = try await store.repo.update(UpdateCalendarRequest(
-                    id: editing.id, name: name, color: color, widget: widget, dashboard: dashboard
+                    id: editing.id, name: draft.name, color: draft.color,
+                    widget: draft.widget, dashboard: draft.dashboard, defaults: defaults
                 ))
             } else {
-                _ = try await store.repo.create(CreateCalendarRequest(
-                    name: name, color: color, widget: widget, dashboard: dashboard
+                let typeKey = CalendarFormModel.typeKey(for: draft.typeCode)
+                let entry = try await store.repo.create(CreateCalendarRequest(
+                    name: draft.name, color: draft.color, widget: draft.widget, dashboard: draft.dashboard,
+                    type: typeKey, share: draft.share.shareKey
                 ))
+                created = entry
+                let type = store.types.first(where: { $0.code == draft.typeCode })
+                if let defaults = CalendarFormModel.defaultsForCreate(created: entry, type: type, alarm: draft.defaultAlarm) {
+                    _ = try await store.repo.update(UpdateCalendarRequest(
+                        id: entry.id, name: draft.name, color: draft.color,
+                        widget: draft.widget, dashboard: draft.dashboard, defaults: defaults
+                    ))
+                }
             }
             await store.load()
         }
+        return ok ? created : nil
     }
 
     public func delete(_ calendar: CalendarEntry) async {
         await performWrite { store in
             _ = try await store.repo.delete(id: calendar.id)
+            await store.load()
+        }
+    }
+
+    // MARK: - Conversión a Cumpleaños (0057)
+
+    /// Vista previa (`dry_run` true). Devuelve nil si falla (`errorMessage` muestra la alerta). La
+    /// respuesta no se loguea: lleva títulos, notas y details (AC10).
+    public func previewConversion(calendarId: Int) async -> ConversionPlan? {
+        do {
+            return try await repo.convert(calendarId: calendarId, type: "birthday", dryRun: true)
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
+    /// Aplica la conversión (`dry_run` false) y recarga. Sin revertir desde iOS (A7/Q3).
+    @discardableResult
+    public func applyConversion(calendarId: Int) async -> Bool {
+        await performWrite { store in
+            _ = try await store.repo.convert(calendarId: calendarId, type: "birthday", dryRun: false)
             await store.load()
         }
     }

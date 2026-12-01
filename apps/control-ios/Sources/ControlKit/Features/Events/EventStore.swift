@@ -110,30 +110,22 @@ public final class EventStore: WriteFailureReporting {
         return filters
     }
 
-    /// Alta/edición. La validación de cliente exige título (v1 sin "modo IA").
+    /// Alta/edición. La validación de entrada vive en `EventFormModel.validationError` (AC11); aquí
+    /// solo se escribe. En edición el aviso propio va por `PATCH event/alarm` (T23).
     @discardableResult
     public func save(draft: EventDraft, editing: EventEntry?) async -> Bool {
-        if let problem = EventValidation.validate(title: draft.title, dateAt: draft.dateAt, endDate: draft.endDate) {
-            rejectWrite(problem)
-            return false
-        }
         return await performWrite { store in
             if let editing {
                 _ = try await store.repo.update(
-                    // Evento de rutina: sin fin (RN-4), la clave se omite. Si no: se envía siempre
-                    // (valor o null explícito para borrarlo, RN-3).
-                    UpdateEventRequest(
-                        id: editing.id, title: draft.title, date_at: draft.dateAt, alarm: draft.alarm,
-                        person_ids: draft.personIds, end_date: draft.endDate,
-                        sendEndDate: editing.routine_id == nil
-                    ),
+                    EventFormModel.updateRequest(draft: draft, editing: editing),
+                    timezone: store.timezone
+                )
+                _ = try await store.repo.setAlarm(
+                    EventFormModel.alarmRequest(eventId: editing.id, choice: draft.alarmChoice),
                     timezone: store.timezone
                 )
             } else {
-                _ = try await store.repo.create(CreateEventRequest(
-                    calendar_id: draft.calendarId, title: draft.title, date_at: draft.dateAt,
-                    alarm: draft.alarm, person_ids: draft.personIds, end_date: draft.endDate
-                ))
+                _ = try await store.repo.create(EventFormModel.createRequest(draft: draft))
             }
             await store.load()
         }
@@ -144,6 +136,12 @@ public final class EventStore: WriteFailureReporting {
             _ = try await store.repo.setAlarm(SetEventAlarmRequest(event_id: event.id, alarm: alarm), timezone: store.timezone)
             await store.load()
         }
+    }
+
+    /// `GET event/detail` del ancla de una serie u ocurrencia (A8): las fechas del formulario salen
+    /// del ancla, no de la ocurrencia.
+    public func detail(id: Int) async throws -> EventEntry {
+        try await repo.detail(id: id, timezone: timezone)
     }
 
     public func delete(_ event: EventEntry) async {
@@ -161,19 +159,44 @@ public final class EventStore: WriteFailureReporting {
 /// Borrador del formulario de evento.
 public struct EventDraft: Equatable, Sendable {
     public var calendarId: Int
-    public var title: String
+    /// Título a enviar. `nil` = se omite (`title`) en alta de Cumpleaños (A4).
+    public var title: String?
     public var dateAt: String
-    public var alarm: Int?
     public var personIds: [Int]
     /// Último día (`YYYY-MM-DD`, inclusive); `nil` = evento de un solo día.
     public var endDate: String?
+    /// 0056: todo el día, repetición, límite, notas y detalles (solo si el tipo los usa).
+    public var allDay: Bool?
+    public var recurrence: String?
+    public var recurrenceUntil: String?
+    public var notes: String?
+    public var details: EventDetails?
+    /// Elección del aviso propio (Q1/A1).
+    public var alarmChoice: EventAlarmChoice
 
-    public init(calendarId: Int, title: String, dateAt: String, alarm: Int?, personIds: [Int], endDate: String? = nil) {
+    public init(
+        calendarId: Int,
+        title: String?,
+        dateAt: String,
+        personIds: [Int],
+        endDate: String? = nil,
+        allDay: Bool? = nil,
+        recurrence: String? = nil,
+        recurrenceUntil: String? = nil,
+        notes: String? = nil,
+        details: EventDetails? = nil,
+        alarmChoice: EventAlarmChoice = .inherit
+    ) {
         self.calendarId = calendarId
         self.title = title
         self.dateAt = dateAt
-        self.alarm = alarm
         self.personIds = personIds
         self.endDate = endDate
+        self.allDay = allDay
+        self.recurrence = recurrence
+        self.recurrenceUntil = recurrenceUntil
+        self.notes = notes
+        self.details = details
+        self.alarmChoice = alarmChoice
     }
 }

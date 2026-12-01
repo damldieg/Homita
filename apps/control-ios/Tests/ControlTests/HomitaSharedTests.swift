@@ -87,6 +87,21 @@ final class HomitaSharedTests: XCTestCase {
         XCTAssertEqual(prefs.taskDigestMinute, 0)
     }
 
+    func testAllDayAnchorDefaultsAndClamps() {
+        XCTAssertEqual(NotificationPreferences().allDayAnchorMinutes, 540)
+        XCTAssertEqual(NotificationPreferences().allDayAnchorTimeText, "09:00")
+        XCTAssertEqual(NotificationPreferences(allDayAnchorMinutes: 1500).allDayAnchorMinutes, 1439)
+        XCTAssertEqual(NotificationPreferences(allDayAnchorMinutes: -1).allDayAnchorMinutes, 0)
+        XCTAssertEqual(NotificationPreferences(allDayAnchorMinutes: 450).allDayAnchorTimeText, "07:30")
+    }
+
+    func testPreferencesOldJSONWithoutAnchorDecodesWithDefault() throws {
+        let prefs = try JSONDecoder().decode(
+            NotificationPreferences.self, from: Data(#"{"eventReminders":true,"routineReminders":true}"#.utf8)
+        )
+        XCTAssertEqual(prefs.allDayAnchorMinutes, 540)
+    }
+
     // MARK: Snapshot
 
     func testSnapshotStoreRoundTripAndClear() throws {

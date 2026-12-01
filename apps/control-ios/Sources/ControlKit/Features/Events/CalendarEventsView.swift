@@ -232,7 +232,7 @@ struct CalendarEventsView: View {
         let height = CGFloat(rows) * Self.barHeight + CGFloat(max(rows - 1, 0)) * Self.barSpacing
         return GeometryReader { proxy in
             let column = (proxy.size.width - Self.stripSpacing * 6) / 7
-            ForEach(spans, id: \.eventId) { span in
+            ForEach(spans, id: \.rowKey) { span in
                 let x = CGFloat(span.startColumn) * (column + Self.stripSpacing)
                 let columns = CGFloat(span.endColumn - span.startColumn)
                 let width = (columns + 1) * column + columns * Self.stripSpacing
@@ -261,8 +261,9 @@ struct CalendarEventsView: View {
             if items.isEmpty {
                 CalendarFreeDayView()
             } else {
-                ForEach(items, id: \.id) { event in
-                    CalendarEventRow(event: event, dayLabel: CalendarWeekLayout.dayLabel(of: event, on: day)) {
+                ForEach(items, id: \.rowKey) { event in
+                    CalendarEventRow(event: event, icon: typeIcon(for: event),
+                                     dayLabel: CalendarWeekLayout.dayLabel(of: event, on: day)) {
                         selectedEvent = event
                     }
                 }
@@ -309,6 +310,12 @@ struct CalendarEventsView: View {
         return seen
     }
 
+    /// SF Symbol del tipo del calendario del evento (A10); nil si no hay dato.
+    private func typeIcon(for event: EventEntry) -> String? {
+        let calendar = calendars.calendars.first(where: { $0.id == event.calendar_id })
+        return CalendarWeekLayout.typeIconName(for: calendar, types: calendars.types)
+    }
+
     private static func accessibilityLabel(day: Date, count: Int, grid: CalendarGrid) -> String {
         let date = format("dMMMM", day, grid)
         return count == 0 ? date : "\(date), \(count) \(count == 1 ? "evento" : "eventos")"
@@ -318,6 +325,7 @@ struct CalendarEventsView: View {
 /// Fila de evento en el calendario: barra de color, hora y título. Un evento de varios días lleva «Día N de M».
 struct CalendarEventRow: View {
     let event: EventEntry
+    var icon: String? = nil
     var dayLabel: String? = nil
     let onOpen: () -> Void
 
@@ -334,7 +342,7 @@ struct CalendarEventRow: View {
                                 .font(HomitaFont.inter(12, weight: .semibold, relativeTo: .caption))
                                 .foregroundStyle(Palette.accent)
                         }
-                        Text(DateDisplay.dateTime(event.date_at).uppercased())
+                        Text(CalendarWeekLayout.timeText(of: event))
                             .font(HomitaFont.inter(12, weight: .semibold, relativeTo: .caption))
                             .foregroundStyle(Palette.inkSoft)
                         // Evento de varios días (0030): rango inicio → fin.
@@ -343,9 +351,19 @@ struct CalendarEventRow: View {
                                 .font(HomitaFont.inter(12, weight: .medium, relativeTo: .caption))
                                 .foregroundStyle(Palette.inkSoft)
                         }
-                        Text(event.title)
-                            .font(HomitaFont.inter(17, weight: .medium, relativeTo: .body))
-                            .foregroundStyle(Palette.ink)
+                        HStack(spacing: 6) {
+                            if let icon {
+                                Image(systemName: icon)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(Palette.inkSoft)
+                            }
+                            Text(event.title)
+                                .font(HomitaFont.inter(17, weight: .medium, relativeTo: .body))
+                                .foregroundStyle(Palette.ink)
+                            if let age = CalendarWeekLayout.ageText(of: event) {
+                                HomitaBadge(title: age, tintHex: event.calendar_color ?? Palette.accentHex)
+                            }
+                        }
                         EventCountdownLabel(dateAt: event.date_at)
                         AssignedPersonsLine(persons: event.persons)
                     }

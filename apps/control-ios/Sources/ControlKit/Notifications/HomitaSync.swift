@@ -107,9 +107,15 @@ public final class HomitaSync {
     private func fetch(_ services: AppServices) async {
         let clock = LocalClock()
         let timezone = clock.timeZone.identifier
-        let horizon = clock.now.addingTimeInterval(Double(NotificationPlanner.horizonDays) * 86_400)
+        // Rango cerrado de 30 días (hoy → hoy+30) para que lleguen las ocurrencias expandidas de las
+        // series (D-027 b); el planner recorta al horizonte según el aviso más largo. Se calcula con
+        // días de calendario, no con segundos fijos.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = clock.timeZone
+        let today = calendar.startOfDay(for: clock.now)
+        let horizon = calendar.date(byAdding: .day, value: 30, to: today) ?? clock.now
         let filters = EventFilters(
-            startDate: clock.dayRange.start,
+            startDate: LocalClock.epochString(for: today, timeZone: clock.timeZone),
             endDate: LocalClock.epochString(for: horizon, timeZone: clock.timeZone),
             routine: false, timezone: timezone
         )
@@ -151,7 +157,8 @@ public final class HomitaSync {
             if permission == .allowed {
                 let planned = NotificationPlanner.plan(
                     events: events, routines: routines, pendingTasks: tasks,
-                    preferences: prefs, now: now, timeZone: timeZone, myPersonIds: myPersonIds
+                    preferences: prefs, now: now, anchorMinutes: prefs.allDayAnchorMinutes,
+                    timeZone: timeZone, myPersonIds: myPersonIds
                 )
                 await scheduler.replaceAll(with: planned, timeZone: timeZone)
                 // `replaceAll` ya borró el resumen diario; se vuelve a programar solo si procede.

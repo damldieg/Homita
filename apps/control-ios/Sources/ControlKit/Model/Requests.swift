@@ -55,12 +55,19 @@ public struct CreateCalendarRequest: Encodable, Equatable {
     public let color: String
     public let widget: Bool
     public let dashboard: Bool
+    /// Código del tipo del calendario (0056). `nil` = se omite (backend antiguo: body idéntico al
+    /// de hoy; el servidor guarda `general`).
+    public let type: String?
+    /// Compartición `"home"` (0056). `nil` = se omite (solo yo).
+    public let share: String?
 
-    public init(name: String, color: String, widget: Bool, dashboard: Bool) {
+    public init(name: String, color: String, widget: Bool, dashboard: Bool, type: String? = nil, share: String? = nil) {
         self.name = name
         self.color = color
         self.widget = widget
         self.dashboard = dashboard
+        self.type = type
+        self.share = share
     }
 }
 
@@ -70,13 +77,16 @@ public struct UpdateCalendarRequest: Encodable, Equatable {
     public let color: String
     public let widget: Bool
     public let dashboard: Bool
+    /// Defaults del calendario (0056); sustituye el objeto. `nil` = se omite (update de siempre).
+    public let defaults: CalendarDefaults?
 
-    public init(id: Int, name: String, color: String, widget: Bool, dashboard: Bool) {
+    public init(id: Int, name: String, color: String, widget: Bool, dashboard: Bool, defaults: CalendarDefaults? = nil) {
         self.id = id
         self.name = name
         self.color = color
         self.widget = widget
         self.dashboard = dashboard
+        self.defaults = defaults
     }
 }
 
@@ -85,6 +95,20 @@ public struct DeleteRequest: Encodable, Equatable {
 
     public init(id: Int) {
         self.id = id
+    }
+}
+
+/// `POST calendar/convert` (0057): vista previa (`dry_run` true, default del servidor) o
+/// conversión del tipo del calendario. `dry_run` nil = se omite (el servidor hace preview).
+public struct ConvertCalendarRequest: Encodable, Equatable {
+    public let calendar_id: Int
+    public let type: String
+    public let dry_run: Bool?
+
+    public init(calendar_id: Int, type: String, dry_run: Bool? = nil) {
+        self.calendar_id = calendar_id
+        self.type = type
+        self.dry_run = dry_run
     }
 }
 
@@ -127,20 +151,41 @@ public struct UpdateCalendarUserAccessRequest: Encodable, Equatable {
 /// llega `text`). `alarm` = null|0|10|20|30|40|60 minutos.
 public struct CreateEventRequest: Encodable, Equatable {
     public let calendar_id: Int
-    public let title: String
+    /// Título. `nil` = se omite (alta de Cumpleaños, A4: lo genera la plantilla del tipo).
+    public let title: String?
     public let date_at: String
     public let alarm: Int?
     public let person_ids: [Int]
     /// Último día (`YYYY-MM-DD`, inclusive); `nil` se omite (= evento de un día).
     public let end_date: String?
+    /// 0056: claves nuevas, codificadas solo si no son `nil` (backend antiguo: body idéntico al de
+    /// hoy). `recurrence` `yearly`/`monthly`; `recurrence_until` `YYYY-MM-DD`; `notes` ≤ 2000;
+    /// `details` objeto libre; `alarm_off` true = «sin aviso» (exige `alarm` null).
+    public let all_day: Bool?
+    public let recurrence: String?
+    public let recurrence_until: String?
+    public let notes: String?
+    public let details: EventDetails?
+    public let alarm_off: Bool?
 
-    public init(calendar_id: Int, title: String, date_at: String, alarm: Int?, person_ids: [Int], end_date: String? = nil) {
+    public init(
+        calendar_id: Int, title: String?, date_at: String, alarm: Int?, person_ids: [Int],
+        end_date: String? = nil, all_day: Bool? = nil, recurrence: String? = nil,
+        recurrence_until: String? = nil, notes: String? = nil, details: EventDetails? = nil,
+        alarm_off: Bool? = nil
+    ) {
         self.calendar_id = calendar_id
         self.title = title
         self.date_at = date_at
         self.alarm = alarm
         self.person_ids = person_ids
         self.end_date = end_date
+        self.all_day = all_day
+        self.recurrence = recurrence
+        self.recurrence_until = recurrence_until
+        self.notes = notes
+        self.details = details
+        self.alarm_off = alarm_off
     }
 }
 
@@ -156,9 +201,19 @@ public struct UpdateEventRequest: Encodable, Equatable {
     /// eventos de rutina, que no admiten fin). `true` con `end_date == nil` envía `"end_date":null`
     /// y borra el fin.
     public let sendEndDate: Bool
+    /// 0056: claves nuevas, codificadas solo si no son `nil` (ausente = conserva en el servidor).
+    /// `recurrence: ""` quita la repetición; `notes`/`details` solo se mandan si se tocan.
+    public let all_day: Bool?
+    public let recurrence: String?
+    public let recurrence_until: String?
+    public let notes: String?
+    public let details: EventDetails?
+    public let alarm_off: Bool?
 
     public init(id: Int, title: String, date_at: String, alarm: Int?, person_ids: [Int],
-                end_date: String? = nil, sendEndDate: Bool = false) {
+                end_date: String? = nil, sendEndDate: Bool = false,
+                all_day: Bool? = nil, recurrence: String? = nil, recurrence_until: String? = nil,
+                notes: String? = nil, details: EventDetails? = nil, alarm_off: Bool? = nil) {
         self.id = id
         self.title = title
         self.date_at = date_at
@@ -166,10 +221,17 @@ public struct UpdateEventRequest: Encodable, Equatable {
         self.person_ids = person_ids
         self.end_date = end_date
         self.sendEndDate = sendEndDate
+        self.all_day = all_day
+        self.recurrence = recurrence
+        self.recurrence_until = recurrence_until
+        self.notes = notes
+        self.details = details
+        self.alarm_off = alarm_off
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, date_at, alarm, person_ids, end_date
+        case all_day, recurrence, recurrence_until, notes, details, alarm_off
     }
 
     /// `alarm` nil se omite (como Gson); `end_date` va como `null` explícito cuando hay que borrarlo.
@@ -187,16 +249,25 @@ public struct UpdateEventRequest: Encodable, Equatable {
                 try container.encodeNil(forKey: .end_date)
             }
         }
+        try container.encodeIfPresent(all_day, forKey: .all_day)
+        try container.encodeIfPresent(recurrence, forKey: .recurrence)
+        try container.encodeIfPresent(recurrence_until, forKey: .recurrence_until)
+        try container.encodeIfPresent(notes, forKey: .notes)
+        try container.encodeIfPresent(details, forKey: .details)
+        try container.encodeIfPresent(alarm_off, forKey: .alarm_off)
     }
 }
 
 public struct SetEventAlarmRequest: Encodable, Equatable {
     public let event_id: Int
     public let alarm: Int?
+    /// 0056: «sin aviso» propio (`alarm` null y `alarm_off: true`). `nil` = se omite.
+    public let alarm_off: Bool?
 
-    public init(event_id: Int, alarm: Int?) {
+    public init(event_id: Int, alarm: Int?, alarm_off: Bool? = nil) {
         self.event_id = event_id
         self.alarm = alarm
+        self.alarm_off = alarm_off
     }
 }
 

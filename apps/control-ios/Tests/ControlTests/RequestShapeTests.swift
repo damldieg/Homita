@@ -330,4 +330,67 @@ final class RequestShapeTests: XCTestCase {
         try await repo.delete(id: 1)
         try assertShape(sent(), method: "DELETE", path: "/person/delete", body: #"{"id":1}"#)
     }
+
+    // MARK: - 0056/0057: claves nuevas y conversión
+
+    func testEventAndCalendarShapesWithNewKeys() async throws {
+        setUpStub()
+        let client = makeTestClient()
+        let events = EventRepository(client: client)
+        let calendars = CalendarRepository(client: client)
+        let timezone = "Europe/Madrid"
+
+        // create sin claves nuevas = body de hoy (AC4).
+        _ = try await events.create(CreateEventRequest(
+            calendar_id: 3, title: "Reunión", date_at: "2026-11-08 09:30:00", alarm: 10, person_ids: [1, 2]
+        ))
+        try assertShape(sent(), method: "POST", path: "/event/create",
+                        body: #"{"alarm":10,"calendar_id":3,"date_at":"2026-11-08 09:30:00","person_ids":[1,2],"title":"Reunión"}"#)
+
+        // create con claves nuevas.
+        _ = try await events.create(CreateEventRequest(
+            calendar_id: 3, title: "Cumpleaños de Ana", date_at: "2026-03-14 00:00:00", alarm: 0, person_ids: [],
+            all_day: true, recurrence: "yearly", recurrence_until: "2040-03-14",
+            notes: "tarta", details: EventDetails(name: "Ana", year: 1990)
+        ))
+        try assertShape(sent(), method: "POST", path: "/event/create",
+                        body: #"{"alarm":0,"all_day":true,"calendar_id":3,"date_at":"2026-03-14 00:00:00","details":{"name":"Ana","year":1990},"notes":"tarta","person_ids":[],"recurrence":"yearly","recurrence_until":"2040-03-14","title":"Cumpleaños de Ana"}"#)
+
+        // update: `recurrence: ""` explícito para quitarla; claves no tocadas no se mandan.
+        _ = try await events.update(UpdateEventRequest(
+            id: 5, title: "Cumpleaños de Ana", date_at: "2026-03-14 00:00:00", alarm: nil, person_ids: [],
+            recurrence: "", details: EventDetails(name: "Ana")
+        ), timezone: timezone)
+        try assertShape(sent(), method: "PATCH", path: "/event/update",
+                        query: [("timezone", "Europe/Madrid")],
+                        body: #"{"date_at":"2026-03-14 00:00:00","details":{"name":"Ana"},"id":5,"person_ids":[],"recurrence":"","title":"Cumpleaños de Ana"}"#)
+
+        // calendar create con type + share.
+        _ = try await calendars.create(CreateCalendarRequest(name: "Cumpleaños", color: "#EC4899", widget: true, dashboard: true, type: "birthday", share: "home"))
+        try assertShape(sent(), method: "POST", path: "/calendar/create",
+                        body: ##"{"color":"#EC4899","dashboard":true,"name":"Cumpleaños","share":"home","type":"birthday","widget":true}"##)
+
+        // calendar update con defaults fusionado (known + extra).
+        let defaults = CalendarDefaults(recurrence: "yearly", allDay: true, alarm: .minutes(0),
+                                        titleTemplate: "Cumpleaños de {name}", extra: ["foo": .number(1)])
+        _ = try await calendars.update(UpdateCalendarRequest(id: 3, name: "Cumpleaños", color: "#EC4899", widget: true, dashboard: true, defaults: defaults))
+        try assertShape(sent(), method: "PATCH", path: "/calendar/update",
+                        body: ##"{"color":"#EC4899","dashboard":true,"defaults":{"alarm":0,"all_day":true,"foo":1,"recurrence":"yearly","title_template":"Cumpleaños de {name}"},"id":3,"name":"Cumpleaños","widget":true}"##)
+    }
+
+    func testCalendarTypesAndConvertShapes() async throws {
+        setUpStub()
+        let repo = CalendarRepository(client: makeTestClient())
+
+        _ = try await repo.types()
+        try assertShape(sent(), method: "GET", path: "/calendar/type", body: nil)
+
+        _ = try await repo.convert(calendarId: 3, type: "birthday")
+        try assertShape(sent(), method: "POST", path: "/calendar/convert",
+                        body: #"{"calendar_id":3,"type":"birthday"}"#)
+
+        _ = try await repo.convert(calendarId: 3, type: "birthday", dryRun: true)
+        try assertShape(sent(), method: "POST", path: "/calendar/convert",
+                        body: #"{"calendar_id":3,"dry_run":true,"type":"birthday"}"#)
+    }
 }

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es" data-wf-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAL-05 Evento · Cumpleaños</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+/* Formulario de Cumpleaños (no está en components.css) */
+.qa { max-width: 1400px; margin: 0 auto 20px; background: #FFF4CC; border: 1px solid #E4D5A8; border-radius: 12px; padding: 16px 20px; font: 400 14px/21px var(--font); color: #3a3200; }
+.qa h2 { font: 700 14px/20px var(--font); margin-bottom: 6px; color: #3a3200; }
+.qa li { margin-left: 18px; }
+.qa b { color: #3a3200; }
+.qa .rec { color: #5C4300; }
+.qa code { font: 500 13px/18px ui-monospace, monospace; }
+.off { opacity: .4; }
+.phone.tall { height: 1500px; }
+.phone.tall .scroll { padding-bottom: 24px; }
+.nav .txt.strong { font: var(--t-body-b); }
+.frow { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.frow:first-child { border-top: 0; }
+.frow .lbl { width: 104px; flex: none; color: var(--text-2); font: var(--t-body); }
+.frow .val { flex: 1; min-width: 0; text-align: right; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.frow .val .t { font: var(--t-body); }
+.frow .val.chev::after { content: "›"; color: var(--text-3); font: 400 22px/1 var(--font); margin-left: 2px; flex: none; }
+.frow .val .dim { color: var(--text-3); }
+.pill { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; background: var(--bg-sunken); font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Segmento Texto / Persona */
+.seg { display: flex; background: var(--bg-sunken); border-radius: 12px; padding: 3px; margin: var(--s2) 0 var(--s3); }
+.seg span { flex: 1; text-align: center; font: 600 14px/32px var(--font); color: var(--text-2); border-radius: 9px; }
+.seg span.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+/* Campo de texto de la pregunta */
+.field-in { min-height: 44px; display: flex; align-items: center; font: var(--t-body); padding: 0 var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
+.field-in .ph { color: var(--text-3); }
+.focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.caret { display: inline-block; width: 2px; height: 20px; background: var(--accent); border-radius: 1px; animation: blink 1.1s steps(1) infinite; flex: none; }
+@keyframes blink { 50% { opacity: 0; } }
+/* Selector de persona del hogar */
+.member { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.member:first-of-type { border-top: 0; }
+.member i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 var(--font); color: #fff; background: var(--c); font-style: normal; flex: none; }
+.member .grow { flex: 1; min-width: 0; font: var(--t-body); }
+.member .on { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--text-3); display: grid; place-items: center; flex: none; }
+.member .on::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.member.sel .on { border-color: var(--accent); }
+.member .add { font: var(--t-body-b); color: var(--accent); }
+.note { font: 400 13px/18px var(--font); color: var(--text-2); padding: 0 0 var(--s2); }
+.note b { color: var(--text-2); }
+.badge.age { background: var(--accent-soft); color: var(--accent); }
+.foot { margin-top: var(--s2); display: flex; flex-direction: column; gap: var(--s3); }
+.sheet h3 { font: var(--t-title); margin-bottom: var(--s2); }
+.sheet p { font: var(--t-sub); color: var(--text-2); margin-bottom: var(--s4); }
+.sheet .btn { margin-top: var(--s2); }
+</style>
+</head>
+<body>
+<!-- CAL-05: Cumpleaños. Formulario reconfigurado por el tipo: título oculto, «¿De quién es?», día, año opcional con «Cumple N» e ideas de regalo. -->
+<header class="wf-head">
+  <div class="id">CAL-05 · formulario de evento · Cumpleaños · epic E3</div>
+  <h1>Evento · Cumpleaños</h1>
+  <p>Variante del formulario de evento para el tipo «Cumpleaños». El título se oculta (se genera con la plantilla del calendario/tipo). «¿De quién es?» con texto o persona del hogar; día sin hora; año opcional con la vista «Cumple N»; «Ideas de regalo» (notas). Todo el día y cada año quedan fijados por el tipo. «Añadir/Guardar» en la barra; al borrar, «Se borrarán todos los años».</p>
+  <nav class="wf-nav">
+    <a href="../index.html">← Índice</a>
+    <a href="cal-form-evento-tipos.html">← Evento (general)</a>
+    <a href="cal-form-calendario-tipos.html">Calendario por tipos →</a>
+    <a href="cal-eventos.html">Eventos</a>
+  </nav>
+</header>
+
+<div class="qa">
+  <h2>Decisiones abiertas (gate del batch 0)</h2>
+  <ul>
+    <li><b>Q1.</b> ¿La fila «Aviso» edita el aviso propio o el del evento para todos (<code>event_alarm</code>)? <span class="rec">Recomendado: el propio</span>.</li>
+    <li><b>Q2.</b> ¿«Ideas de regalo» van en <code>notes</code>? <span class="rec">Recomendado: sí</span> (otra etiqueta, sin campo nuevo en <code>details</code>).</li>
+    <li><b>Q3.</b> ¿Revertir la conversión desde iOS? <span class="rec">Recomendado: no en esta fase</span>.</li>
+  </ul>
+</div>
+
+<div class="states">
+
+  <!-- 1. ¿DE QUIÉN ES? CON TEXTO -->
+  <section class="state">
+    <div class="label">1 · «¿De quién es?» con texto<small>Título oculto. El nombre es libre. «Añadir» se activa con el nombre</small></div>
+    <div class="phone">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong off">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t"></span></span></div>
+            <div class="seg"><span class="on">Texto</span><span>Persona</span></div>
+            <div class="field-in focus"><span class="ph">Nombre</span><span class="caret"></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="t dim">Opcional</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+            <div class="note">Todo el día · cada año (fijado por el tipo).</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">🎁</div><h3>Ideas de regalo</h3></div>
+            <div class="field-in"><span class="ph">Añade ideas de regalo</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. ¿DE QUIÉN ES? CON PERSONA -->
+  <section class="state">
+    <div class="label">2 · «¿De quién es?» con persona<small>Se elige una persona del hogar (nombre + color). El nombre del evento sale del miembro elegido</small></div>
+    <div class="phone">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t"></span></span></div>
+            <div class="seg"><span>Texto</span><span class="on">Persona</span></div>
+            <div class="member sel" style="--c:var(--person-1)"><i>A</i><span class="grow">Ana</span><span class="on"></span></div>
+            <div class="member" style="--c:var(--person-3)"><i>M</i><span class="grow">Marcos</span><span class="on"></span></div>
+            <div class="member" style="--c:var(--person-2)"><i>L</i><span class="grow">Lucía</span><span class="on"></span></div>
+            <div class="member"><i style="background:var(--surface);color:var(--accent);border:1px solid var(--accent)">+</i><span class="grow add">Nueva persona</span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="t dim">Opcional</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. DÍA SIN HORA -->
+  <section class="state">
+    <div class="label">3 · Día sin hora<small>El cumpleaños no tiene hora: solo un selector de día (todo el día fijado por el tipo)</small></div>
+    <div class="phone">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Editar evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t">Lucía</span></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="t dim">Opcional</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+            <div class="note">Sin hora: el cumpleaños es de todo el día y se repite cada año.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. AÑO OPCIONAL CON «CUMPLE N» -->
+  <section class="state">
+    <div class="label">4 · Año opcional con «Cumple N»<small>Al escribir el año (2018) aparece la vista «Cumple 8» en 2026</small></div>
+    <div class="phone">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Editar evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t">Lucía</span></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="pill">2018</span><span class="badge age">Cumple 8</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">🎁</div><h3>Ideas de regalo</h3></div>
+            <div class="field-in"><span class="ph">Añade ideas de regalo</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. IDEAS DE REGALO -->
+  <section class="state">
+    <div class="label">5 · Ideas de regalo<small>«Ideas de regalo» es la etiqueta de «Notas» en Cumpleaños (campo notes)</small></div>
+    <div class="phone">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Editar evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t">Lucía</span></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="pill">2018</span><span class="badge age">Cumple 8</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">🎁</div><h3>Ideas de regalo</h3></div>
+            <div class="field-in">Una bicicleta, un libro de dinosaurios</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. AVISO EL MISMO DÍA · 09:00 -->
+  <section class="state">
+    <div class="label">6 · Aviso «El mismo día · 09:00»<small>Aviso por defecto del tipo: el mismo día a la hora ancla (09:00). La nota recuerda dónde se cambia</small></div>
+    <div class="phone">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t">Lucía</span></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="t dim">Opcional</span></span></div>
+            <div class="frow" style="border-top:0"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+            <div class="note">El aviso de todo el día llega a las 09:00 (Ajustes › Notificaciones).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. BORRAR CON «SE BORRARÁN TODOS LOS AÑOS» -->
+  <section class="state" id="borrar">
+    <div class="label">7 · Borrar con «Se borrarán todos los años»<small>Edición de una serie de Cumpleaños: la hoja de confirmación avisa de que se borran todos los años</small></div>
+    <div class="phone tall" style="height:1100px">
+      <div class="status"><span>20:10</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Editar evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><div class="ico">🎂</div><h3>Cumpleaños</h3></div>
+            <div class="frow"><span class="lbl">¿De quién es?</span><span class="val"><span class="t">Lucía</span></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Año</span><span class="val"><span class="pill">2018</span><span class="badge age">Cumple 8</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+          </div>
+          <div class="foot">
+            <a class="btn danger" href="#borrar-sheet">Eliminar evento</a>
+          </div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet" id="borrar-sheet">
+        <h3>Eliminar evento</h3>
+        <p>Se borrarán todos los años de este evento.</p>
+        <a class="btn danger go" href="cal-eventos.html">Eliminar evento</a>
+        <a class="btn secondary" href="#borrar">Cancelar</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<aside class="notes">
+  <h2>Cambios respecto a la app actual</h2>
+  <ul>
+    <li><b>Título oculto</b>: en Cumpleaños no se escribe título; se genera en el cliente con la plantilla del calendario/tipo (nombre de la persona o texto). Se elimina la fila «Título».</li>
+    <li><b>«¿De quién es?»</b>: segmento Texto / Persona del hogar. Con persona, el nombre sale del miembro elegido.</li>
+    <li><b>Día sin hora</b>, todo el día y cada año fijados por el tipo; <b>Año</b> opcional con «Cumple N»; <b>Ideas de regalo</b> = notas con otra etiqueta.</li>
+    <li><b>Aviso</b> por defecto «El mismo día · 09:00» (hora ancla).</li>
+    <li>Al borrar, «Se borrarán todos los años de este evento.».</li>
+  </ul>
+  <h2>Reglas de negocio</h2>
+  <ul>
+    <li>Nombre obligatorio (texto o persona); «Añadir/Guardar» desactivado sin él.</li>
+    <li>Año entero entre 1900 y el año actual; de él sale «Cumple N».</li>
+    <li>Las notas («Ideas de regalo») no entran en el título. El título en edición se manda siempre, renderizado en cliente.</li>
+  </ul>
+  <h2>Conexiones</h2>
+  <ul>
+    <li>Entra desde: Eventos («+»/tocar un cumpleaños), sugerencia «Crear Cumpleaños» de la lista de calendarios.</li>
+    <li>Sale a: Eventos (Cancelar, Añadir, Guardar, Eliminar).</li>
+    <li>La variante general es cal-form-evento-tipos.html; la conversión de un calendario a Cumpleaños, cal-form-calendario-tipos.html.</li>
+  </ul>
+</aside>
+</body>
+</html>

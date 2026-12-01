@@ -12,12 +12,13 @@ final class DailySummaryPlannerTests: XCTestCase {
     }
 
     private func event(_ id: Int, _ dateAt: String, persons ids: [Int] = [7], end: String? = nil,
-                       routineId: Int? = nil) throws -> EventEntry {
+                       routineId: Int? = nil, allDay: Bool? = nil) throws -> EventEntry {
         let endJSON = end.map { #""\#($0)""# } ?? "null"
         let routineJSON = routineId.map(String.init) ?? "null"
+        let allDayJSON = allDay.map(String.init) ?? "null"
         let json = """
         {"id":\(id),"calendar_id":1,"title":"E\(id)","date_at":"\(dateAt)","routine_id":\(routineJSON),
-         "end_date":\(endJSON),"persons":\(persons(ids))}
+         "end_date":\(endJSON),"persons":\(persons(ids)),"all_day":\(allDayJSON)}
         """
         return try JSONDecoder().decode(EventEntry.self, from: Data(json.utf8))
     }
@@ -57,6 +58,18 @@ final class DailySummaryPlannerTests: XCTestCase {
         XCTAssertEqual(result.eventCount, 1)
         XCTAssertTrue(result.body.contains("Todo el día E1"))
         XCTAssertFalse(result.body.contains("00:00"))
+    }
+
+    func testAllDayFlagIsAllDayRegardlessOfTime() throws {
+        let result = try XCTUnwrap(summary(events: [try event(1, "2026-11-09 10:30:00", allDay: true)]))
+        XCTAssertTrue(result.body.contains("Todo el día E1"))
+        XCTAssertFalse(result.body.contains("10:30"))
+    }
+
+    func testAllDayFalseDoesNotUseMidnightRule() throws {
+        let result = try XCTUnwrap(summary(events: [try event(1, "2026-11-09 00:00:00", allDay: false)]))
+        XCTAssertTrue(result.body.contains("00:00 E1"))
+        XCTAssertFalse(result.body.contains("Todo el día"))
     }
 
     func testRoutineSessionIsExcluded() throws {

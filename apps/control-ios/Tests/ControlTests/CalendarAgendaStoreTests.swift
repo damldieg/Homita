@@ -178,6 +178,15 @@ final class CalendarAgendaStoreTests: XCTestCase {
         XCTAssertTrue(store.dayEvents(on: day).isEmpty)
     }
 
+    func testTwoOccurrencesOfSameSeriesLoadAsDistinctRows() async {
+        let store = await makeStore(json: [
+            #"{"id":7,"calendar_id":3,"title":"Cumple","date_at":"2026-11-12 09:00:00","occurrence_date":"2026-11-12"}"#,
+            #"{"id":7,"calendar_id":3,"title":"Cumple","date_at":"2026-11-13 09:00:00","occurrence_date":"2026-11-13"}"#,
+        ])
+        XCTAssertEqual(store.events.count, 2, "las dos ocurrencias del mismo id se cargan como filas distintas")
+        XCTAssertEqual(Set(store.events.map(\.rowKey)).count, 2, "rowKey distinto por día de ocurrencia")
+    }
+
     func testWeekBoundaryDaysQueryRangeCoversMondayToSunday() async throws {
         _ = await makeStore(json: [])
         let request = try XCTUnwrap(StubURLProtocol.requests.last)

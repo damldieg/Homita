@@ -3,6 +3,9 @@ import Foundation
 /// Tramo de un evento de varios días dentro de una semana de la tira (columnas 0 = lunes … 6 = domingo).
 public struct EventWeekSpan: Equatable, Sendable {
     public let eventId: Int
+    /// Identidad de fila del evento (`id` + `occurrence_date`, R1-05): `ForEach` de las barras la
+    /// usa en vez de `eventId` para no colisionar entre ocurrencias de la misma serie.
+    public let rowKey: String
     public let colorHex: String
     /// Primera y última columna (inclusive) que ocupa la barra en esta semana.
     public let startColumn: Int
@@ -64,6 +67,7 @@ public enum CalendarWeekLayout {
             }
             result.append(EventWeekSpan(
                 eventId: item.event.id,
+                rowKey: item.event.rowKey,
                 colorHex: item.event.calendar_color ?? Palette.fallbackItem,
                 startColumn: item.startCol,
                 endColumn: item.endCol,
@@ -118,6 +122,30 @@ public enum CalendarWeekLayout {
         guard symbols.count == 7 else { return ["L", "M", "X", "J", "V", "S", "D"] }
         // veryShort… empieza en domingo (índice 0); se rota para que la semana empiece en lunes.
         return Array(symbols[1...]) + [symbols[0]]
+    }
+
+    // MARK: - Fila de evento (lista y detalle)
+
+    /// Etiqueta de hora de una fila de evento: «Todo el día» si `all_day`; si no, la fecha y hora
+    /// del contrato en mayúsculas (como la fila actual).
+    public static func timeText(of event: EventEntry) -> String {
+        event.isAllDay ? "Todo el día" : DateDisplay.dateTime(event.date_at).uppercased()
+    }
+
+    /// «Cumple N» cuando el evento lleva edad (`years` > 0); nil si no (sin edad o evento puntual).
+    public static func ageText(of event: EventEntry) -> String? {
+        guard let years = event.years?.value, years > 0 else { return nil }
+        return "Cumple \(years)"
+    }
+
+    /// Nombre del SF Symbol del tipo de un calendario (A10): el `icon` del `calendar_type`
+    /// (`calendar`, `gift`, …); un valor desconocido cae a `calendar`. `nil` si el calendario no
+    /// tiene tipo o el catálogo no lo trae: la fila no muestra icono.
+    public static func typeIconName(for calendar: CalendarEntry?, types: [CalendarTypeEntry]) -> String? {
+        guard let code = calendar?.type else { return nil }
+        let icon = types.first(where: { $0.code == code })?.icon
+        guard let icon else { return nil }
+        return ["calendar", "gift"].contains(icon) ? icon : "calendar"
     }
 
     // MARK: - Auxiliares

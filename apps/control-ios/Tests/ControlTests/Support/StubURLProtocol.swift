@@ -160,6 +160,9 @@ func decodeFixture<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
 enum ContractFixtures {
     static let user = #"{"id":1,"name":"Demo","email":"demo@homita.example"}"#
     static let calendar = ##"{"id":3,"name":"Familia","color":"#6923E2"}"##
+    static let calendarType = ##"{"code":"general","name":"General","icon":"calendar","color":"#6923E2","defaults":{},"fields":[],"sort":1}"##
+    static let calendarTypes = "[\(calendarType)]"
+    static let conversionPlan = #"{"calendar_id":3,"type":"birthday","dry_run":true,"conversion_id":null,"converted":0,"skipped":0,"events":[],"duplicates":[]}"#
     static let person = ##"{"id":1,"user_id":1,"name":"Ana","color":"#FF0000"}"##
     static let event = #"{"id":5,"calendar_id":3,"title":"Reunión","date_at":"2026-11-08 09:30:00"}"#
     static let routine = #"{"id":4,"calendar_id":3,"title":"Rutina","time":"09:00","start_date":"2026-11-02"}"#
@@ -257,6 +260,10 @@ enum ContractFixtures {
             json = "[]"
         case (_, "calendar/detail"), (_, "calendar/create"), (_, "calendar/update"):
             json = calendar
+        case ("GET", "calendar/type"):
+            json = calendarTypes
+        case ("POST", "calendar/convert"):
+            json = conversionPlan
         case (_, "calendar/delete"):
             json = ok
         case ("GET", "calendar/user"):

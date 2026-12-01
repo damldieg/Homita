@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="es" data-wf-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAL-05 Evento · por tipo de calendario (general)</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+/* Formulario de evento por tipo (no está en components.css) */
+.qa { max-width: 1400px; margin: 0 auto 20px; background: #FFF4CC; border: 1px solid #E4D5A8; border-radius: 12px; padding: 16px 20px; font: 400 14px/21px var(--font); color: #3a3200; }
+.qa h2 { font: 700 14px/20px var(--font); margin-bottom: 6px; color: #3a3200; }
+.qa li { margin-left: 18px; }
+.qa b { color: #3a3200; }
+.qa .rec { color: #5C4300; }
+.qa code { font: 500 13px/18px ui-monospace, monospace; }
+.off { opacity: .4; }
+.phone.tall { height: 1480px; }
+.phone.tall .scroll { padding-bottom: 24px; }
+.nav .txt.strong { font: var(--t-body-b); }
+/* Título con foco */
+.ttl { min-height: 44px; padding: 6px 2px; font: 600 20px/26px var(--font); display: flex; align-items: center; gap: 4px; }
+.ttl .ph { color: var(--text-3); }
+.ttl .caret { display: inline-block; width: 2px; height: 24px; background: var(--accent); border-radius: 1px; animation: blink 1.1s steps(1) infinite; flex: none; }
+@keyframes blink { 50% { opacity: 0; } }
+.focus { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
+/* Filas compactas: etiqueta a la izquierda, valor a la derecha */
+.frow { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.frow:first-child { border-top: 0; }
+.frow .lbl { width: 104px; flex: none; color: var(--text-2); font: var(--t-body); }
+.frow .val { flex: 1; min-width: 0; text-align: right; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.frow .val .t { font: var(--t-body); }
+.frow .val.chev::after { content: "›"; color: var(--text-3); font: 400 22px/1 var(--font); margin-left: 2px; flex: none; }
+.frow .val .dim { color: var(--text-3); }
+.pill { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; background: var(--bg-sunken); font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sw { width: 51px; height: 31px; border-radius: 999px; background: var(--text-3); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); }
+.sw.on { background: var(--ok); }
+.sw.on::after { left: 22px; }
+/* Menú contextual inline (Aviso / Se repite / Calendario) */
+.menu { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-float); overflow: hidden; }
+.menu .mh { font: 600 12px/16px var(--font); color: var(--text-2); padding: 8px var(--s4) 4px; text-transform: uppercase; letter-spacing: .05em; }
+.menu .opt { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 var(--s4); font: var(--t-body); }
+.menu .opt + .opt { border-top: 1px solid var(--line); }
+.menu .mh + .opt { border-top: 0; }
+.menu .opt.on { color: var(--accent); font-weight: 600; }
+.menu .opt.on::after { content: "✓"; font-weight: 700; flex: none; }
+.menu .opt .s { font: var(--t-sub); color: var(--text-2); }
+.menu .opt .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
+.menu .opt .ic { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-size: 14px; background: var(--accent-soft); color: var(--accent); flex: none; }
+.note { font: 400 13px/18px var(--font); color: var(--text-2); padding: 0 0 var(--s2); }
+.note b { color: var(--text-2); }
+/* Para: chips con inicial y color */
+.pchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pchip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 4px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font: 600 13px/18px var(--font); }
+.pchip i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 11px/1 var(--font); color: #fff; background: var(--c); font-style: normal; flex: none; }
+.pchip.add { border-style: dashed; border-color: var(--accent); color: var(--accent); background: transparent; }
+.pchip.add b { font: 600 16px/1 var(--font); }
+.foot { margin-top: var(--s2); display: flex; flex-direction: column; gap: var(--s3); }
+.sheet h3 { font: var(--t-title); margin-bottom: var(--s2); }
+.sheet p { font: var(--t-sub); color: var(--text-2); margin-bottom: var(--s4); }
+.sheet .btn { margin-top: var(--s2); }
+</style>
+</head>
+<body>
+<!-- CAL-05: formulario de evento reconfigurable por tipo. Hoja modal: Cancelar a la izquierda, Añadir/Guardar en la barra. -->
+<header class="wf-head">
+  <div class="id">CAL-05 · formulario de evento · por tipo de calendario (general) · epic E3</div>
+  <h1>Evento (general, por tipo de calendario)</h1>
+  <p>Formulario de evento en filas compactas, reconfigurable según el tipo del calendario. Título con foco al abrir; menú de calendario solo con editables (recuerda el último usado, queda fijo si se abre desde un calendario); «Todo el día»; «Empieza/Termina»; «Se repite» (Nunca / Cada año / Cada mes); «Aviso» con menú; «Para» con chips; «Notas». «Añadir/Guardar» va en la barra; «Cancelar» a la izquierda. Sustituye al formulario actual (sin la nota de fase y sin radios de calendario ni personas con casillas).</p>
+  <nav class="wf-nav">
+    <a href="../index.html">← Índice</a>
+    <a href="cal-eventos.html">Eventos</a>
+    <a href="cal-form-cumpleanos.html">Cumpleaños →</a>
+    <a href="cal-form-calendario-tipos.html">Calendario por tipos →</a>
+    <a href="cal-form-evento.html">Evento (fase actual) →</a>
+  </nav>
+</header>
+
+<div class="qa">
+  <h2>Decisiones abiertas (gate del batch 0)</h2>
+  <ul>
+    <li><b>Q1.</b> ¿La fila «Aviso» edita el aviso propio o el del evento para todos (<code>event_alarm</code>)? <span class="rec">Recomendado: el propio</span> (al heredar, «Por defecto del calendario»; sin aviso; o minutos).</li>
+    <li><b>Q2.</b> ¿«Ideas de regalo» van en <code>notes</code>? <span class="rec">Recomendado: sí</span> (otra etiqueta, sin campo nuevo en <code>details</code>).</li>
+    <li><b>Q3.</b> ¿Revertir la conversión desde iOS? <span class="rec">Recomendado: no en esta fase</span> (ruta solo backend).</li>
+  </ul>
+</div>
+
+<div class="states">
+
+  <!-- 1. ALTA EN BLANCO: TÍTULO ENFOCADO -->
+  <section class="state">
+    <div class="label">1 · Alta en blanco (título enfocado)<small>Título vacío con el foco y el cursor. «Añadir» en la barra. Calendario preseleccionado (el primero editable). «Añadir» desactivado sin título ni, en Cumpleaños, nombre</small></div>
+    <div class="phone">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong off">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl focus"><span class="ph">Título</span><span class="caret"></span></div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Familia</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">20:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">21:00</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t dim">Nunca</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">Por defecto del calendario</span></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">☺</div><h3>Para</h3></div>
+            <div class="pchips"><span class="pchip add"><b>+</b>Añadir personas</span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">▤</div><h3>Notas</h3></div>
+            <div class="ttl" style="font: var(--t-body)"><span class="ph">Añade una nota</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. CON HORA + MENÚ DE AVISO ABIERTO -->
+  <section class="state">
+    <div class="label">2 · Con hora + menú de Aviso abierto<small>Evento con hora. El menú de Aviso lista las opciones de A2 (con hora). «A la hora» y minutos</small></div>
+    <div class="phone tall">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Cena con los abuelos</div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Familia</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">20:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">21:30</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t">Nunca</span></span></div>
+            <div class="frow" style="border-top:0"><span class="lbl">Aviso</span><span class="val chev"><span class="t">10 min antes</span></span></div>
+            <div class="menu">
+              <div class="opt"><span>Por defecto del calendario (10 min antes)</span></div>
+              <div class="opt"><span>A la hora</span></div>
+              <div class="opt"><span>5 min antes</span></div>
+              <div class="opt on"><span>10 min antes</span></div>
+              <div class="opt"><span>15 min antes</span></div>
+              <div class="opt"><span>30 min antes</span></div>
+              <div class="opt"><span>1 h antes</span></div>
+              <div class="opt"><span>2 h antes</span></div>
+              <div class="opt"><span>1 día antes</span></div>
+              <div class="opt"><span>Sin aviso</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">☺</div><h3>Para</h3></div>
+            <div class="pchips"><span class="pchip" style="--c:var(--person-1)"><i>A</i>Ana</span><span class="pchip" style="--c:var(--person-4)"><i>P</i>Pablo</span><span class="pchip add"><b>+</b></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">▤</div><h3>Notas</h3></div>
+            <div class="ttl" style="font: var(--t-body)">Llevar la tarta</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. TODO EL DÍA -->
+  <section class="state">
+    <div class="label">3 · Todo el día (opciones del ancla)<small>«Todo el día» encendido: Empieza/Termina se pliegan a un único «Día». El menú de Aviso usa las opciones de ancla (El mismo día · 09:00, 1 día, 2 días, 1 semana antes)</small></div>
+    <div class="phone tall">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Aniversario de boda</div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Familia</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw on"></span></span></div>
+            <div class="frow"><span class="lbl">Día</span><span class="val"><span class="pill">12 Nov 2026</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t">Nunca</span></span></div>
+            <div class="frow" style="border-top:0"><span class="lbl">Aviso</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+            <div class="menu">
+              <div class="opt"><span>Por defecto del calendario</span></div>
+              <div class="opt on"><span>El mismo día · 09:00</span></div>
+              <div class="opt"><span>1 día antes</span></div>
+              <div class="opt"><span>2 días antes</span></div>
+              <div class="opt"><span>1 semana antes</span></div>
+              <div class="opt"><span>Sin aviso</span></div>
+            </div>
+            <div class="note">El aviso de todo el día llega a las 09:00 (Ajustes › Notificaciones).</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">☺</div><h3>Para</h3></div>
+            <div class="pchips"><span class="pchip" style="--c:var(--person-1)"><i>A</i>Ana</span><span class="pchip add"><b>+</b></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. AVISO HEREDADO -->
+  <section class="state">
+    <div class="label">4 · Aviso heredado<small>Cuando el aviso viene del calendario o del tipo, se muestra «Por defecto del calendario (X)» y la nota «Todos los del calendario reciben este aviso»</small></div>
+    <div class="phone">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Reunión de trabajo</div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Trabajo</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">09:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">10:00</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t">Nunca</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">Por defecto del calendario (10 min antes)</span></span></div>
+            <div class="note"><b>Todos los del calendario reciben este aviso.</b></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">▤</div><h3>Notas</h3></div>
+            <div class="ttl" style="font: var(--t-body)"><span class="ph">Añade una nota</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. MENÚ DE CALENDARIO SOLO EDITABLES -->
+  <section class="state">
+    <div class="label">5 · Menú de calendario solo con editables<small>El menú lista únicamente los calendarios con canEdit. «Trabajo» (solo lectura) no aparece</small></div>
+    <div class="phone">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Cumpleaños</div>
+            <div class="frow" style="border-top:0"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Familia</span></span></div>
+            <div class="menu">
+              <div class="mh">Calendarios editables</div>
+              <div class="opt on"><span class="dot" style="--c:var(--person-1)"></span><span>Familia</span></div>
+              <div class="opt"><span class="dot" style="--c:var(--person-5)"></span><span>Colegio</span></div>
+            </div>
+            <div class="note">Solo se muestran los calendarios que puedes editar.</div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">20:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">21:00</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t dim">Nunca</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">Por defecto del calendario</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. CALENDARIO FIJADO -->
+  <section class="state">
+    <div class="label">6 · Calendario fijado<small>Abierto desde un calendario: la fila es texto fijo, sin menú. «Guardar» en la barra</small></div>
+    <div class="phone">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl"><span class="ph">Título</span></div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val"><span class="t">Colegio</span></span></div>
+            <div class="note">Fijado · abierto desde este calendario.</div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">16:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">17:00</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t dim">Nunca</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">Por defecto del calendario</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. PARA CON CHIPS -->
+  <section class="state">
+    <div class="label">7 · «Para» con chips<small>Personas como chips con inicial y color (en lugar de las casillas de la fase actual). «+» añade</small></div>
+    <div class="phone">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Comida familiar</div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Familia</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">15 Nov 2026</span><span class="pill">14:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">15 Nov 2026</span><span class="pill">16:00</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t dim">Nunca</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">1 h antes</span></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">☺</div><h3>Para</h3></div>
+            <div class="pchips"><span class="pchip" style="--c:var(--person-1)"><i>A</i>Ana</span><span class="pchip" style="--c:var(--person-3)"><i>M</i>Marcos</span><span class="pchip" style="--c:var(--person-2)"><i>L</i>Lucía</span><span class="pchip add"><b>+</b></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. SE REPITE -->
+  <section class="state">
+    <div class="label">8 · Se repite<small>Menú «Se repite»: Nunca / Cada año / Cada mes</small></div>
+    <div class="phone">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Nuevo evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Añadir</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Cuota del gimnasio</div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val chev"><span class="t">Familia</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">08:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">08:30</span></span></div>
+            <div class="frow" style="border-top:0"><span class="lbl">Se repite</span><span class="val chev"><span class="t">Nunca</span></span></div>
+            <div class="menu">
+              <div class="opt on"><span>Nunca</span></div>
+              <div class="opt"><span>Cada año</span></div>
+              <div class="opt"><span>Cada mes</span></div>
+            </div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">Por defecto del calendario</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. EDICIÓN CON ELIMINAR DE SERIE -->
+  <section class="state" id="eliminar">
+    <div class="label">9 · Edición con «Eliminar» de serie<small>«Se repite: Cada año». Al eliminar, la hoja avisa de que se borran todos los años de la serie</small></div>
+    <div class="phone tall">
+      <div class="status"><span>20:09</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-eventos.html">Cancelar</a>
+          <span class="center">Editar evento</span>
+          <a class="txt strong go" href="cal-eventos.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="ttl">Cuota del gimnasio</div>
+            <div class="frow"><span class="lbl">Calendario</span><span class="val"><span class="t">Familia</span></span></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val"><span class="sw"></span></span></div>
+            <div class="frow"><span class="lbl">Empieza</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">08:00</span></span></div>
+            <div class="frow"><span class="lbl">Termina</span><span class="val"><span class="pill">12 Nov 2026</span><span class="pill">08:30</span></span></div>
+            <div class="frow"><span class="lbl">Se repite</span><span class="val chev"><span class="t">Cada año</span></span></div>
+            <div class="frow"><span class="lbl">Aviso</span><span class="val chev"><span class="t">1 día antes</span></span></div>
+          </div>
+          <div class="foot">
+            <a class="btn danger" href="#eliminar-sheet">Eliminar evento</a>
+          </div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet" id="eliminar-sheet">
+        <h3>Eliminar evento</h3>
+        <p>Se borrarán todos los años de este evento.</p>
+        <a class="btn danger go" href="cal-eventos.html">Eliminar evento</a>
+        <a class="btn secondary" href="#eliminar">Cancelar</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<aside class="notes">
+  <h2>Cambios respecto a la app actual</h2>
+  <ul>
+    <li><b>Formulario en filas compactas</b>: título arriba (con foco), y filas etiqueta/valor para Calendario, Todo el día, Empieza/Termina, Se repite, Aviso, Para y Notas. Sustituye los paneles «Evento», «Aviso» (radios) y «Personas» (casillas) de la fase actual.</li>
+    <li><b>Acción en la barra</b>: «Añadir»/«Guardar» a la derecha (desactivado si hay error de validación); «Cancelar» a la izquierda. Se quita el botón al pie «Crear evento».</li>
+    <li><b>Aviso en menú</b> (no radios): opciones con hora (A la hora, 5/10/15/30 min, 1/2 h, 1 día antes) y de todo el día (El mismo día · 09:00, 1/2 días, 1 semana antes), más «Por defecto del calendario (X)» y «Sin aviso».</li>
+    <li><b>Calendario en menú</b>, solo con los que tienen <code>canEdit</code>; recuerda el último usado; queda fijo si se abre desde un calendario.</li>
+    <li><b>Se repite</b>: Nunca / Cada año / Cada mes. <b>Para</b> en chips con inicial y color (no casillas). Se elimina la nota de fase del aviso.</li>
+    <li>Eliminar una serie avisa «Se borrarán todos los años de este evento.» (yearly) o «todas las repeticiones» (monthly).</li>
+  </ul>
+  <h2>Reglas de negocio</h2>
+  <ul>
+    <li>Título obligatorio (salvo Cumpleaños con nombre). «Añadir/Guardar» desactivado y motivo visible hasta validar.</li>
+    <li>Todo el día pliega Empieza/Termina a un único «Día»; el aviso usa la hora ancla (09:00 por defecto, configurable en Ajustes › Notificaciones).</li>
+    <li>Al heredar el aviso («Por defecto del calendario (X)»), se muestra «Todos los del calendario reciben este aviso».</li>
+    <li>Un valor de aviso fuera de la lista se muestra como «N min antes» sin perderlo.</li>
+  </ul>
+  <h2>Conexiones</h2>
+  <ul>
+    <li>Entra desde: Eventos («+»/«Nuevo evento» y tocar un evento), Inicio «+ Evento», y «Nuevo evento» abierto desde un calendario (fija el calendario).</li>
+    <li>Sale a: Eventos (Cancelar, Añadir, Guardar, Eliminar).</li>
+    <li>La variante Cumpleaños es cal-form-cumpleanos.html; el alta/edición de calendario, cal-form-calendario-tipos.html.</li>
+  </ul>
+</aside>
+</body>
+</html>

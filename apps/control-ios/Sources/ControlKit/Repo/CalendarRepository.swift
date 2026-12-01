@@ -22,6 +22,22 @@ public struct CalendarRepository {
         )
     }
 
+    /// `GET calendar/type` (0056) → catálogo de tipos de calendario, ordenado por `sort`.
+    public func types() async throws -> [CalendarTypeEntry] {
+        try await client.send(APIRequest(method: .get, path: "calendar/type"), as: [CalendarTypeEntry].self)
+    }
+
+    /// `POST calendar/convert` (0057): vista previa (`dryRun` nil = default del servidor, true) o
+    /// conversión del tipo del calendario. La respuesta (plan por evento) no se loguea: lleva
+    /// títulos, notas y details.
+    public func convert(calendarId: Int, type: String, dryRun: Bool? = nil) async throws -> ConversionPlan {
+        try await client.send(
+            APIRequest(method: .post, path: "calendar/convert",
+                       body: try client.encode(ConvertCalendarRequest(calendar_id: calendarId, type: type, dry_run: dryRun))),
+            as: ConversionPlan.self
+        )
+    }
+
     /// `POST calendar/create` → 201; el creador queda como owner.
     public func create(_ request: CreateCalendarRequest) async throws -> CalendarEntry {
         try await client.send(

@@ -19,6 +19,9 @@ public struct NotificationPreferences: Codable, Equatable, Sendable {
     public var widgets: Bool
     /// Rutinas en la pantalla de bloqueo (Live Activity).
     public var routineLiveActivity: Bool
+    /// Hora ancla (minutos desde medianoche) de los avisos de eventos de todo el día (0056).
+    /// 540 = 09:00. Se guarda en minutos para no depender de `Date` en las preferencias.
+    public var allDayAnchorMinutes: Int
 
     public init(
         eventReminders: Bool = true,
@@ -30,7 +33,8 @@ public struct NotificationPreferences: Codable, Equatable, Sendable {
         dailySummaryHour: Int = 8,
         dailySummaryMinute: Int = 0,
         widgets: Bool = true,
-        routineLiveActivity: Bool = true
+        routineLiveActivity: Bool = true,
+        allDayAnchorMinutes: Int = 540
     ) {
         self.eventReminders = eventReminders
         self.routineReminders = routineReminders
@@ -42,6 +46,7 @@ public struct NotificationPreferences: Codable, Equatable, Sendable {
         self.dailySummaryMinute = min(max(dailySummaryMinute, 0), 59)
         self.widgets = widgets
         self.routineLiveActivity = routineLiveActivity
+        self.allDayAnchorMinutes = min(max(allDayAnchorMinutes, 0), 1439)
     }
 
     /// Decodificación tolerante: un JSON guardado sin los campos nuevos conserva lo existente y usa los valores de fábrica.
@@ -57,7 +62,8 @@ public struct NotificationPreferences: Codable, Equatable, Sendable {
             dailySummaryHour: try c.decodeIfPresent(Int.self, forKey: .dailySummaryHour) ?? 8,
             dailySummaryMinute: try c.decodeIfPresent(Int.self, forKey: .dailySummaryMinute) ?? 0,
             widgets: try c.decodeIfPresent(Bool.self, forKey: .widgets) ?? true,
-            routineLiveActivity: try c.decodeIfPresent(Bool.self, forKey: .routineLiveActivity) ?? true
+            routineLiveActivity: try c.decodeIfPresent(Bool.self, forKey: .routineLiveActivity) ?? true,
+            allDayAnchorMinutes: try c.decodeIfPresent(Int.self, forKey: .allDayAnchorMinutes) ?? 540
         )
     }
 
@@ -72,6 +78,11 @@ public struct NotificationPreferences: Codable, Equatable, Sendable {
     /// Hora del resumen diario como `HH:mm`.
     public var dailySummaryTimeText: String {
         String(format: "%02d:%02d", dailySummaryHour, dailySummaryMinute)
+    }
+
+    /// Hora ancla de los avisos de todo el día como `HH:mm`.
+    public var allDayAnchorTimeText: String {
+        String(format: "%02d:%02d", allDayAnchorMinutes / 60, allDayAnchorMinutes % 60)
     }
 }
 

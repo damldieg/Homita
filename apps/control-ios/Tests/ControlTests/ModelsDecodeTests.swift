@@ -162,4 +162,89 @@ final class ModelsDecodeTests: XCTestCase {
             XCTAssertFalse(text.contains(ContractFixtures.invitationCode), text)
         }
     }
+
+    // MARK: - 0056: tipos de calendario y series
+
+    func testCalendarEntryWithTypeAndDefaults() throws {
+        let calendar = try decodeFixture(CalendarEntry.self, """
+        {"id":3,"name":"Cumpleaños","color":"#EC4899","token":"t","created_at":"2026-11-08 09:30:00",
+         "updated_at":"2026-11-08 09:30:00","widget":1,"dashboard":1,"upcoming_event_count":0,
+         "home_id":2,"type":"birthday","defaults":{"recurrence":"yearly","all_day":true,"alarm":0,
+         "title_template":"Cumpleaños de {name}"}}
+        """)
+        XCTAssertEqual(calendar.home_id, 2)
+        XCTAssertEqual(calendar.type, "birthday")
+        XCTAssertEqual(calendar.defaults?.recurrence, "yearly")
+        XCTAssertEqual(calendar.defaults?.alarm, .minutes(0))
+    }
+
+    func testCalendarEntryWithoutNewKeys() throws {
+        let calendar = try decodeFixture(CalendarEntry.self, ##"{"id":3,"name":"Familia","color":"#6923E2"}"##)
+        XCTAssertNil(calendar.home_id)
+        XCTAssertNil(calendar.type)
+        XCTAssertNil(calendar.defaults)
+    }
+
+    func testCalendarDefaultsAlarmTriState() throws {
+        XCTAssertEqual(try decodeFixture(CalendarDefaults.self, #"{}"#).alarm, .absent)
+        XCTAssertEqual(try decodeFixture(CalendarDefaults.self, #"{"alarm":null}"#).alarm, .off)
+        XCTAssertEqual(try decodeFixture(CalendarDefaults.self, #"{"alarm":0}"#).alarm, .minutes(0))
+    }
+
+    func testCalendarDefaultsPreservesUnknownKeys() throws {
+        let defaults = try decodeFixture(CalendarDefaults.self, #"{"alarm":10,"foo":1,"title_template":"Cumple {name}"}"#)
+        XCTAssertEqual(defaults.alarm, .minutes(10))
+        XCTAssertEqual(defaults.titleTemplate, "Cumple {name}")
+        XCTAssertEqual(defaults.extra["foo"], .number(1))
+    }
+
+    func testCalendarTypeFieldsUnknownType() throws {
+        let type = try decodeFixture(CalendarTypeEntry.self, """
+        {"code":"custom","name":"Personalizado","icon":"star","color":"#000000",
+         "defaults":{},"fields":[{"key":"name","type":"text","required":true,"max":100},
+         {"key":"weird","type":"futuro","required":false}],"sort":3}
+        """)
+        XCTAssertEqual(type.code, "custom")
+        XCTAssertEqual(type.fields?.count, 2)
+        XCTAssertEqual(type.fields?[0].type, .text)
+        XCTAssertEqual(type.fields?[1].type, .unknown("futuro"))
+    }
+
+    func testEventEntryWithSeriesKeys() throws {
+        let event = try decodeFixture(EventEntry.self, """
+        {"id":5,"calendar_id":3,"title":"Cumpleaños de Ana","date_at":"2026-03-14 00:00:00",
+         "alarm":0,"all_day":true,"recurrence":"yearly","recurrence_until":null,
+         "occurrence_date":"2026-03-14","years":36,"notes":"tarta",
+         "details":{"name":"Ana","year":1990},"alarm_source":"type"}
+        """)
+        XCTAssertEqual(event.all_day?.value, true)
+        XCTAssertEqual(event.recurrence, "yearly")
+        XCTAssertEqual(event.occurrence_date, "2026-03-14")
+        XCTAssertEqual(event.years?.value, 36)
+        XCTAssertEqual(event.notes, "tarta")
+        XCTAssertEqual(event.details?.name, "Ana")
+        XCTAssertEqual(event.details?.year, 1990)
+        XCTAssertEqual(event.alarm_source, "type")
+        XCTAssertTrue(event.isAllDay)
+        XCTAssertTrue(event.isSeries)
+    }
+
+    func testEventEntryWithoutNewKeysTolerated() throws {
+        let event = try decodeFixture(EventEntry.self, #"{"id":5,"calendar_id":3,"title":"E","date_at":"2026-11-10 09:00:00","alarm":null}"#)
+        XCTAssertNil(event.all_day)
+        XCTAssertNil(event.recurrence)
+        XCTAssertNil(event.occurrence_date)
+        XCTAssertNil(event.details)
+        XCTAssertFalse(event.isAllDay)
+        XCTAssertFalse(event.isSeries)
+    }
+
+    func testRowKeyDistinctPerOccurrence() throws {
+        let first = try decodeFixture(EventEntry.self, #"{"id":5,"calendar_id":3,"title":"Cumple","date_at":"2026-03-14 00:00:00","occurrence_date":"2026-03-14"}"#)
+        let second = try decodeFixture(EventEntry.self, #"{"id":5,"calendar_id":3,"title":"Cumple","date_at":"2027-03-14 00:00:00","occurrence_date":"2027-03-14"}"#)
+        XCTAssertEqual(first.id, second.id)
+        XCTAssertNotEqual(first.rowKey, second.rowKey)
+        XCTAssertEqual(first.rowKey, "5#2026-03-14")
+        XCTAssertEqual(second.rowKey, "5#2027-03-14")
+    }
 }
