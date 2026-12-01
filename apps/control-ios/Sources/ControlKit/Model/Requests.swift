@@ -151,7 +151,8 @@ public struct UpdateCalendarUserAccessRequest: Encodable, Equatable {
 /// llega `text`). `alarm` = null|0|10|20|30|40|60 minutos.
 public struct CreateEventRequest: Encodable, Equatable {
     public let calendar_id: Int
-    public let title: String
+    /// Título. `nil` = se omite (alta de Cumpleaños, A4: lo genera la plantilla del tipo).
+    public let title: String?
     public let date_at: String
     public let alarm: Int?
     public let person_ids: [Int]
@@ -168,7 +169,7 @@ public struct CreateEventRequest: Encodable, Equatable {
     public let alarm_off: Bool?
 
     public init(
-        calendar_id: Int, title: String, date_at: String, alarm: Int?, person_ids: [Int],
+        calendar_id: Int, title: String?, date_at: String, alarm: Int?, person_ids: [Int],
         end_date: String? = nil, all_day: Bool? = nil, recurrence: String? = nil,
         recurrence_until: String? = nil, notes: String? = nil, details: EventDetails? = nil,
         alarm_off: Bool? = nil

@@ -121,9 +121,9 @@ struct EventDetailView: View {
             calendarId: calendarId,
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             dateAt: PHPDateTime.format(date),
-            alarm: alarm,
             personIds: personIds,
-            endDate: endDateString
+            endDate: endDateString,
+            alarmChoice: alarm.map(EventAlarmChoice.minutes) ?? .off
         )
         let ok = await store.save(draft: draft, editing: event)
         if ok { dismiss() }
