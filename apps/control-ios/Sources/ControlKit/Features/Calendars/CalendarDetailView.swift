@@ -55,6 +55,11 @@ struct CalendarDetailView: View {
         CalendarFormModel.canConvertToBirthday(isOwner: isOwner, calendar: calendar)
     }
 
+    /// SF Symbol del tipo del calendario para las filas de eventos vinculados (A10); nil sin dato.
+    private var linkedIcon: String? {
+        CalendarWeekLayout.typeIconName(for: calendar, types: store.types)
+    }
+
     private var inheritLabel: String {
         guard let alarm = resolvedType?.defaults?.alarm else { return "Por defecto del tipo" }
         switch alarm {
@@ -71,12 +76,22 @@ struct CalendarDetailView: View {
             if store.linkedLoaded && store.linkedEvents.isEmpty && store.linkedRoutines.isEmpty {
                 HomitaFootnote(text: "No hay eventos próximos ni rutinas vinculados a este calendario.")
             }
-            ForEach(store.linkedEvents, id: \.id) { event in
+            ForEach(store.linkedEvents, id: \.rowKey) { event in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title)
-                        .font(HomitaFont.inter(17, weight: .medium, relativeTo: .body))
-                        .foregroundStyle(Palette.ink)
-                    Text(DateDisplay.dateTime(event.date_at))
+                    HStack(spacing: 6) {
+                        if let linkedIcon {
+                            Image(systemName: linkedIcon)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Palette.inkSoft)
+                        }
+                        Text(event.title)
+                            .font(HomitaFont.inter(17, weight: .medium, relativeTo: .body))
+                            .foregroundStyle(Palette.ink)
+                        if let age = CalendarWeekLayout.ageText(of: event) {
+                            HomitaBadge(title: age, tintHex: event.calendar_color ?? Palette.accentHex)
+                        }
+                    }
+                    Text(CalendarWeekLayout.timeText(of: event))
                         .font(HomitaFont.inter(13, relativeTo: .footnote))
                         .foregroundStyle(Palette.inkSoft)
                 }
