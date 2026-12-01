@@ -155,8 +155,8 @@ final class WriteFailureTests: XCTestCase {
         XCTAssertNotNil(persons.writeFailure?.retry)
 
         let calendars = CalendarStore(repo: CalendarRepository(client: client))
-        let savedCalendar = await calendars.save(name: "Casa", color: "#112233", widget: false, dashboard: false, editing: nil)
-        XCTAssertFalse(savedCalendar)
+        let savedCalendar = await calendars.save(draft: CalendarDraft(name: "Casa", color: "#112233", widget: false, dashboard: false), editing: nil)
+        XCTAssertNil(savedCalendar)
         XCTAssertNotNil(calendars.writeFailure?.retry)
 
         let inicio = InicioStore(
