@@ -2,12 +2,13 @@
 import { fmt, inputBool, inputEmail, inputInt, inputString, json, contractEmpty, contractInput } from "../_shared/contract.ts";
 import {
     errCalendarIdRequired, errCalendarUpdateRequired, errCalendarUserCreateRequired,
-    errCalendarUserIdRequired, errCalendarUserDeleteRequired, errCalendarUserAccessRequired, errNameRequired, errNotFound500,
+    errCalendarUserIdRequired, errCalendarUserDeleteRequired, errCalendarUserAccessRequired, errInvalidCalendarType,
+    errNameRequired, errNotFound500,
     error, rpcPass,
 } from "../_shared/errors.ts";
 import { rpc, selectRows } from "../_shared/supabase.ts";
 import { currentHome } from "../_shared/home.ts";
-import { calendarDefaultsOf, calendarTypeOf, shareOf } from "../_shared/validate.ts";
+import { calendarDefaultsOf, calendarTypeOf, dryRunOf, shareOf } from "../_shared/validate.ts";
 
 // 0056: type y defaults al final (claves aditivas)
 const CAL_COLS = "id,name,color,token,created_at,updated_at,home_id,type,defaults";
@@ -106,6 +107,34 @@ const calendarUpdateDefaults = async (input: Record<string, unknown>, token: str
 // GET /calendar/type (0056, ruta aditiva sin equivalente PHP): catálogo de tipos, ordenado por sort.
 export const handleCalendarTypes = async (_req: Request, token: string): Promise<Response> =>
     json(await selectRows("calendar_type", "select=code,name,icon,color,defaults,fields,sort&order=sort.asc", token));
+
+// POST /calendar/convert (0057, ruta aditiva): vista previa (dry_run, default true) o conversión del
+// tipo del calendario. owner + calendar.manage en la RPC ('Not Allowed' → 403); calendario ajeno o
+// inexistente → 500 'Not Found' (como el resto de calendar/*). Los errores de tipo/conversión salen
+// de la RPC vía RPC_STATUS (400/409).
+export const handleCalendarConvert = async (req: Request, token: string): Promise<Response> => {
+    const input = await contractInput(req);
+    const calendarId = inputInt(input, "calendar_id");
+    if (contractEmpty(calendarId)) return errCalendarIdRequired();
+    const type = calendarTypeOf(input);
+    if (type instanceof Response) return type;
+    if (type === undefined) return errInvalidCalendarType();
+    const dryRun = dryRunOf(input);
+    if (dryRun instanceof Response) return dryRun;
+    return rpcPass(
+        await rpc("convert_calendar_type", { p_calendar_id: calendarId, p_type: type, p_dry_run: dryRun }, token),
+    );
+};
+
+// POST /calendar/convert/revert (0057, ruta aditiva): restaura la última conversión del calendario
+// desde la copia y la borra. Deriva (evento editado/borrado o calendario cambiado tras convertir) →
+// 409 'Conversion changed' sin escribir nada; sin conversión → 400 'Nothing to revert'.
+export const handleCalendarConvertRevert = async (req: Request, token: string): Promise<Response> => {
+    const input = await contractInput(req);
+    const calendarId = inputInt(input, "calendar_id");
+    if (contractEmpty(calendarId)) return errCalendarIdRequired();
+    return rpcPass(await rpc("revert_calendar_type_conversion", { p_calendar_id: calendarId }, token));
+};
 
 // DELETE /calendar/delete (CalendarDelete.php): M + owner (desviación Q5)
 export const handleCalendarDelete = async (req: Request, token: string): Promise<Response> => {
