@@ -11,7 +11,7 @@ import { handleTask } from "../../api/usecases/tasks.ts";
 import { handleTaskListIndex } from "../../api/usecases/task-lists.ts";
 import { handleEvent } from "../../api/usecases/events.ts";
 import { handleRoutineIndex } from "../../api/usecases/routines.ts";
-import { handleCalendarIndex, handleCalendarUserIndex } from "../../api/usecases/calendars.ts";
+import { handleCalendarIndex, handleCalendarTypes, handleCalendarUserIndex } from "../../api/usecases/calendars.ts";
 import { handleHomeIndex } from "../../api/usecases/homes.ts";
 import { handleMealPlanCheck, handleMealPlanGet, handleMealProfileGet } from "../../api/usecases/meals.ts";
 import { handleFoodSearch, handleRecipeDetail, handleRecipeIndex } from "../../api/usecases/recipes.ts";
@@ -34,7 +34,7 @@ type Caso = (req: Request, token: string, uid: string) => Promise<Response>;
 
 /** Rutas de lectura de Kito (no incluye la compra). */
 export const RUTAS_KITO = [
-    "event", "routine", "task", "task-list", "person", "calendar", "calendar/user", "home",
+    "event", "routine", "task", "task-list", "person", "calendar", "calendar/user", "calendar/type", "home",
     "meal/profile", "meal/plan", "meal/plan/check", "recipe", "recipe/detail", "food",
 ] as const;
 
@@ -49,6 +49,7 @@ const CASOS: Record<string, Caso> = {
     "person": (req, token) => handlePersonIndex(req, token),
     "calendar": (req, token) => handleCalendarIndex(req, token),
     "calendar/user": (req, token) => handleCalendarUserIndex(req, token),
+    "calendar/type": (req, token) => handleCalendarTypes(req, token),
     "home": (req, token) => handleHomeIndex(req, token),
     // Menús (solo lectura): perfil de comidas, menú de una semana y su comprobación, recetas y alimentos.
     "meal/profile": (req, token) => handleMealProfileGet(req, token),

@@ -51,3 +51,14 @@ Deno.test("filaPorId, detalle y resolverDestino con lector y escritor recibidos"
     assertEquals(await resolverDestino(c, "calendar", "calendario", 9), { error: "Ya no existe." });
     assertEquals(await resolverDestino(ctx({}), "calendar", "calendario", undefined), { error: "No he podido leer tus calendarios ahora mismo." });
 });
+
+Deno.test("resolverDestino: devuelve el type y defaults del calendario cuando la fila los trae", async () => {
+    const leer = (ruta: string) => Promise.resolve(ruta === "calendar"
+        ? [{ id: 3, name: "Cumpleaños", type: "birthday", defaults: {} }]
+        : []);
+    const c = ctx({ leer });
+    assertEquals(await resolverDestino(c, "calendar", "calendario", 3),
+        { id: 3, nombre: "Cumpleaños", type: "birthday", defaults: {} });
+    assertEquals(await resolverDestino(c, "calendar", "calendario", undefined),
+        { id: 3, nombre: "Cumpleaños", type: "birthday", defaults: {} });
+});
