@@ -66,6 +66,8 @@ struct NotificationSettingsView: View {
                     .accessibilityIdentifier("notificaciones.hora-resumen-diario")
                 HomitaFootnote(text: "Tus tareas pendientes y tus eventos de hoy; se omite si no hay nada. El texto se actualiza al abrir Homita.")
             }
+            HomitaDatePicker(title: "Hora de los avisos de todo el día", selection: anchorTime, components: .hourAndMinute)
+                .accessibilityIdentifier("notificaciones.hora-ancla")
             HomitaFootnote(text: "Los avisos de eventos y rutinas usan la alarma de cada uno («Sin aviso» no notifica).")
         }
         .modifier(CardStyle())
@@ -131,6 +133,22 @@ struct NotificationSettingsView: View {
                 let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
                 preferences.dailySummaryHour = parts.hour ?? 8
                 preferences.dailySummaryMinute = parts.minute ?? 0
+                commit()
+            }
+        )
+    }
+
+    private var anchorTime: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: preferences.allDayAnchorMinutes / 60,
+                    minute: preferences.allDayAnchorMinutes % 60, second: 0, of: Date()
+                ) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                preferences.allDayAnchorMinutes = min(max((parts.hour ?? 9) * 60 + (parts.minute ?? 0), 0), 1439)
                 commit()
             }
         )

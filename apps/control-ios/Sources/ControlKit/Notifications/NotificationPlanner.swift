@@ -25,14 +25,15 @@ public enum NotificationPlanner {
 
     public static func plan(
         events: [EventEntry], routines: [RoutineEntry], pendingTasks: [TaskEntry],
-        preferences: NotificationPreferences, now: Date, timeZone: TimeZone = .current,
+        preferences: NotificationPreferences, now: Date, anchorMinutes: Int,
+        timeZone: TimeZone = .current,
         myPersonIds: Set<Int>? = nil
     ) -> [PlannedNotification] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         var result: [PlannedNotification] = []
         if preferences.eventReminders {
-            result += eventNotifications(events, now: now, timeZone: timeZone)
+            result += eventNotifications(events, now: now, anchorMinutes: anchorMinutes, timeZone: timeZone)
         }
         if preferences.routineReminders {
             // Con `myPersonIds` solo avisan las rutinas asignadas a la persona de esta cuenta
@@ -55,15 +56,65 @@ public enum NotificationPlanner {
 
     // MARK: - Eventos
 
-    static func eventNotifications(_ events: [EventEntry], now: Date, timeZone: TimeZone) -> [PlannedNotification] {
-        events.compactMap { event in
+    /// Días de calendario hacia delante que se calculan para eventos: `7 + ceil(maxAlarm/1440)` con
+    /// tope 30. Con el aviso más largo se cubre la antelación máxima sin programar demasiado lejos.
+    static func eventHorizonDays(maxAlarm: Int) -> Int {
+        let leadDays = Int(ceil(Double(maxAlarm) / 1440.0))
+        return min(30, 7 + leadDays)
+    }
+
+    /// Día local de la ocurrencia en `yyyy-MM-dd`: `occurrence_date` si viene (series), si no el día
+    /// de `date_at` (el mismo fallback que el disparo, R1-04).
+    static func eventDay(_ event: EventEntry) -> String {
+        if let occurrence = event.occurrence_date, !occurrence.isEmpty { return occurrence }
+        return String(event.date_at.prefix(10))
+    }
+
+    /// Sufijo del id de notificación: el día local sin guiones (`yyyyMMdd`).
+    static func eventDayKey(_ event: EventEntry) -> String {
+        eventDay(event).replacingOccurrences(of: "-", with: "")
+    }
+
+    static func eventNotifications(
+        _ events: [EventEntry], now: Date, anchorMinutes: Int, timeZone: TimeZone
+    ) -> [PlannedNotification] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        // El aviso más largo decide cuántos días mirar hacia delante (una antelación de 1 semana exige
+        // mirar hasta 14 días para no perder el aviso de un evento que cae al final del horizonte).
+        let maxAlarm = events.compactMap { $0.alarm }.filter { $0 >= 0 }.max() ?? 0
+        let horizonEnd = calendar.date(
+            byAdding: .day, value: eventHorizonDays(maxAlarm: maxAlarm), to: calendar.startOfDay(for: now)
+        ) ?? now
+        return events.compactMap { event in
             // Las sesiones de rutina las cubre el aviso de la rutina (evita duplicados).
             guard event.routine_id == nil, let alarm = event.alarm, alarm >= 0,
-                  let start = PHPDateTime.parse(event.date_at, timeZone: timeZone) else { return nil }
-            let fire = start.addingTimeInterval(-Double(alarm) * 60)
-            guard fire > now else { return nil }
+                  let dayStart = PHPDateTime.parseDay(eventDay(event), timeZone: timeZone) else { return nil }
+            let start: Date
+            let fire: Date
+            if event.isAllDay {
+                // Todo el día: el «inicio» es la hora ancla en el día local de la ocurrencia. Se fija con
+                // `bySettingHour` (no con segundos fijos) para no desviarse en el cambio de hora.
+                guard let anchor = calendar.date(
+                    bySettingHour: anchorMinutes / 60, minute: anchorMinutes % 60, second: 0, of: dayStart
+                ) else { return nil }
+                start = anchor
+                // La antelación de todo el día va en días enteros (0/1440/2880/10080); se resta con
+                // `.day` para conservar la hora ancla también al cruzar un cambio de hora.
+                let leadDays = alarm / 1440
+                let leadMinutes = alarm % 1440
+                guard let afterDays = calendar.date(byAdding: .day, value: -leadDays, to: anchor),
+                      let computed = calendar.date(byAdding: .minute, value: -leadMinutes, to: afterDays)
+                else { return nil }
+                fire = computed
+            } else {
+                guard let parsed = PHPDateTime.parse(event.date_at, timeZone: timeZone) else { return nil }
+                start = parsed
+                fire = start.addingTimeInterval(-Double(alarm) * 60)
+            }
+            guard fire > now, fire < horizonEnd else { return nil }
             return PlannedNotification(
-                id: "homita.event.\(event.id).\(Int(start.timeIntervalSince1970))",
+                id: "homita.event.\(event.id).\(eventDayKey(event))",
                 kind: .event, title: event.title,
                 body: body(lead: alarm, start: start, timeZone: timeZone, extra: event.calendar_name),
                 fireDate: fire, link: .calendario

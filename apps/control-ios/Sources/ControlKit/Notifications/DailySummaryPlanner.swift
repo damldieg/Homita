@@ -38,9 +38,15 @@ public enum DailySummaryPlanner {
         var items: [String] = todays.map { event in
             guard let date = PHPDateTime.parse(event.date_at, timeZone: timeZone) else { return event.title }
             let parts = calendar.dateComponents([.hour, .minute], from: date)
-            // D-B2: 00:00 = todo el día.
-            let time = (parts.hour == 0 && parts.minute == 0)
-                ? "Todo el día" : NotificationPlanner.timeText(date, timeZone: timeZone)
+            // D-B2: todo el día si `all_day == true`; la regla 00:00 solo como respaldo si falta la clave.
+            let time: String
+            if event.all_day?.value == true {
+                time = "Todo el día"
+            } else if event.all_day == nil && parts.hour == 0 && parts.minute == 0 {
+                time = "Todo el día"
+            } else {
+                time = NotificationPlanner.timeText(date, timeZone: timeZone)
+            }
             return "\(time) \(event.title)"
         }
         items += pending.map(\.title)

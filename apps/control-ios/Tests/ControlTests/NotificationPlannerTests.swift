@@ -16,6 +16,16 @@ final class NotificationPlannerTests: XCTestCase {
         return try JSONDecoder().decode(EventEntry.self, from: Data(json.utf8))
     }
 
+    private func allDayEvent(_ id: Int, day: String, alarm: Int?, occurrence: String? = nil) throws -> EventEntry {
+        let alarmJSON = alarm.map(String.init) ?? "null"
+        let occurrenceJSON = occurrence.map { #""\#($0)""# } ?? "null"
+        let json = """
+        {"id":\(id),"calendar_id":1,"title":"Cumple","date_at":"\(day) 00:00:00","routine_id":null,
+         "calendar_name":"Familia","alarm":\(alarmJSON),"all_day":true,"occurrence_date":\(occurrenceJSON)}
+        """
+        return try JSONDecoder().decode(EventEntry.self, from: Data(json.utf8))
+    }
+
     private func routine(
         _ id: Int, time: String = "08:00:00", alarm: Int?, active: Int = 1, personIds: [Int]? = nil
     ) throws -> RoutineEntry {
@@ -40,10 +50,11 @@ final class NotificationPlannerTests: XCTestCase {
 
     private func plan(
         events: [EventEntry] = [], routines: [RoutineEntry] = [], tasks: [TaskEntry] = [],
-        prefs: NotificationPreferences = NotificationPreferences()
+        prefs: NotificationPreferences = NotificationPreferences(), now: Date? = nil, anchor: Int = 540
     ) -> [PlannedNotification] {
         NotificationPlanner.plan(
-            events: events, routines: routines, pendingTasks: tasks, preferences: prefs, now: now, timeZone: utc
+            events: events, routines: routines, pendingTasks: tasks, preferences: prefs,
+            now: now ?? self.now, anchorMinutes: anchor, timeZone: utc
         )
     }
 
@@ -55,13 +66,13 @@ final class NotificationPlannerTests: XCTestCase {
         ]
         let mine = NotificationPlanner.plan(
             events: [], routines: routines, pendingTasks: [], preferences: NotificationPreferences(),
-            now: now, timeZone: utc, myPersonIds: [7]
+            now: now, anchorMinutes: 540, timeZone: utc, myPersonIds: [7]
         )
         XCTAssertFalse(mine.isEmpty)
         XCTAssertTrue(mine.allSatisfy { $0.id.hasPrefix("homita.routine.1.") })
         let unlinked = NotificationPlanner.plan(
             events: [], routines: routines, pendingTasks: [], preferences: NotificationPreferences(),
-            now: now, timeZone: utc, myPersonIds: []
+            now: now, anchorMinutes: 540, timeZone: utc, myPersonIds: []
         )
         XCTAssertTrue(unlinked.isEmpty)
     }
@@ -159,6 +170,107 @@ final class NotificationPlannerTests: XCTestCase {
         let planned = plan(events: events)
         XCTAssertEqual(planned.count, NotificationPlanner.maxPending)
         XCTAssertEqual(planned, planned.sorted { $0.fireDate < $1.fireDate })
+    }
+
+    // MARK: - Todo el día y hora ancla
+
+    func testAllDayFiresAtDefaultAnchor() throws {
+        let now = PHPDateTime.parse("2026-11-07 10:00:00", timeZone: utc)!
+        let planned = plan(events: [try allDayEvent(1, day: "2026-11-09", alarm: 0)], now: now)
+        XCTAssertEqual(planned.first?.fireDate, PHPDateTime.parse("2026-11-09 09:00:00", timeZone: utc))
+        XCTAssertEqual(planned.first?.id, "homita.event.1.20261109")
+    }
+
+    func testAllDayFiresAtCustomAnchor() throws {
+        let now = PHPDateTime.parse("2026-11-07 10:00:00", timeZone: utc)!
+        let planned = plan(events: [try allDayEvent(1, day: "2026-11-09", alarm: 0)], now: now, anchor: 450)
+        XCTAssertEqual(planned.first?.fireDate, PHPDateTime.parse("2026-11-09 07:30:00", timeZone: utc))
+    }
+
+    func testAllDayAlarmOneDayBefore() throws {
+        let now = PHPDateTime.parse("2026-11-07 10:00:00", timeZone: utc)!
+        let planned = plan(events: [try allDayEvent(1, day: "2026-11-09", alarm: 1440)], now: now)
+        XCTAssertEqual(planned.first?.fireDate, PHPDateTime.parse("2026-11-08 09:00:00", timeZone: utc))
+    }
+
+    func testTwoOccurrencesSameIdHaveDistinctIds() throws {
+        let now = PHPDateTime.parse("2026-11-18 10:00:00", timeZone: utc)!
+        let events = [
+            try allDayEvent(7, day: "2026-11-20", alarm: 0, occurrence: "2026-11-20"),
+            try allDayEvent(7, day: "2026-11-20", alarm: 0, occurrence: "2026-11-21"),
+        ]
+        let planned = plan(events: events, now: now)
+        XCTAssertEqual(planned.map(\.id), ["homita.event.7.20261120", "homita.event.7.20261121"])
+    }
+
+    func testPunctualEventIdUsesLocalDayOfDateAt() throws {
+        let now = PHPDateTime.parse("2026-11-09 10:00:00", timeZone: utc)!
+        let planned = plan(events: [try event(1, at: "2026-11-09 18:30:00", alarm: 15)], now: now)
+        XCTAssertEqual(planned.first?.id, "homita.event.1.20261109")
+        XCTAssertEqual(planned.first?.fireDate, PHPDateTime.parse("2026-11-09 18:15:00", timeZone: utc))
+    }
+
+    func testHorizonExtendsWithLongestAlarm() throws {
+        let now = PHPDateTime.parse("2026-11-09 08:00:00", timeZone: utc)!
+        // maxAlarm 10080 (1 semana) → horizonte 14 días.
+        let events = [
+            try allDayEvent(1, day: "2026-11-16", alarm: 10080), // fuego 09/11 09:00
+            try allDayEvent(2, day: "2026-11-20", alarm: 0),      // fuego 20/11 09:00 (dentro)
+            try allDayEvent(3, day: "2026-11-23", alarm: 0),      // fuego 23/11 09:00 (fuera)
+        ]
+        let planned = plan(events: events, now: now)
+        XCTAssertEqual(Set(planned.map(\.id)), ["homita.event.1.20261116", "homita.event.2.20261120"])
+    }
+
+    func testHorizonCappedAtThirtyDays() throws {
+        XCTAssertEqual(NotificationPlanner.eventHorizonDays(maxAlarm: 0), 7)
+        XCTAssertEqual(NotificationPlanner.eventHorizonDays(maxAlarm: 1439), 8)
+        XCTAssertEqual(NotificationPlanner.eventHorizonDays(maxAlarm: 1440), 8)
+        XCTAssertEqual(NotificationPlanner.eventHorizonDays(maxAlarm: 10080), 14)
+        XCTAssertEqual(NotificationPlanner.eventHorizonDays(maxAlarm: 50400), 30)
+
+        let now = PHPDateTime.parse("2026-11-09 08:00:00", timeZone: utc)!
+        let events = [
+            try allDayEvent(1, day: "2026-12-14", alarm: 50400), // 35 días: fuego 09/11 09:00
+            try allDayEvent(2, day: "2026-12-07", alarm: 0),      // día 28: dentro
+            try allDayEvent(3, day: "2026-12-09", alarm: 0),      // día 30: fuera
+        ]
+        let planned = plan(events: events, now: now)
+        XCTAssertEqual(Set(planned.map(\.id)), ["homita.event.1.20261214", "homita.event.2.20261207"])
+    }
+
+    func testAllDayAnchorRespectsDSTStartInMadrid() throws {
+        let madrid = try XCTUnwrap(TimeZone(identifier: "Europe/Madrid"))
+        let now = PHPDateTime.parse("2026-03-28 08:00:00", timeZone: madrid)!
+        let planned = NotificationPlanner.plan(
+            events: [try allDayEvent(1, day: "2026-03-29", alarm: 0)], routines: [], pendingTasks: [],
+            preferences: NotificationPreferences(), now: now, anchorMinutes: 540, timeZone: madrid
+        )
+        let fire = try XCTUnwrap(planned.first?.fireDate)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = madrid
+        let parts = calendar.dateComponents([.hour, .minute], from: fire)
+        XCTAssertEqual(parts.hour, 9)
+        XCTAssertEqual(parts.minute, 0)
+        // 29/03/2026 09:00 CEST = 07:00 UTC (el domingo se adelanta a UTC+2).
+        XCTAssertEqual(fire, PHPDateTime.parse("2026-03-29 07:00:00", timeZone: utc))
+    }
+
+    func testAllDayAnchorRespectsDSTEndInMadrid() throws {
+        let madrid = try XCTUnwrap(TimeZone(identifier: "Europe/Madrid"))
+        let now = PHPDateTime.parse("2026-10-24 08:00:00", timeZone: madrid)!
+        let planned = NotificationPlanner.plan(
+            events: [try allDayEvent(1, day: "2026-10-25", alarm: 0)], routines: [], pendingTasks: [],
+            preferences: NotificationPreferences(), now: now, anchorMinutes: 540, timeZone: madrid
+        )
+        let fire = try XCTUnwrap(planned.first?.fireDate)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = madrid
+        let parts = calendar.dateComponents([.hour, .minute], from: fire)
+        XCTAssertEqual(parts.hour, 9)
+        XCTAssertEqual(parts.minute, 0)
+        // 25/10/2026 09:00 CET = 08:00 UTC (el domingo se atrasa a UTC+1).
+        XCTAssertEqual(fire, PHPDateTime.parse("2026-10-25 08:00:00", timeZone: utc))
     }
 
     func testLeadText() {
