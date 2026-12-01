@@ -754,7 +754,7 @@ commit;
     # (6) Control positivo: A crea un cumpleaños (evento tipado) en su calendario: all_day+recurrence+details.
     st, err, txt = mcp_call(a_oauth, "crear_evento", {"inicio": "2031-03-14", "de_quien": "Carmen", "anio": 1948, "calendario_id": a_typed})
     evt_id = mcp_json(txt).get("id")
-    evt_row = psql(f"select all_day::text || ':' || recurrence::text || ':' || details->>'name' || ':' || coalesce(details->>'year','') from event where id = {evt_id}") if isinstance(evt_id, int) else ""
+    evt_row = psql(f"select all_day::text || ':' || recurrence::text || ':' || (details->>'name') || ':' || coalesce((details->>'year'),'') from event where id = {evt_id}") if isinstance(evt_id, int) else ""
     check("MCP A crear_evento tipado en su calendario → all_day+recurrence+details (control positivo)",
           st == 200 and not err and evt_row == "true:yearly:Carmen:1948", f"{txt[:200]} evt={evt_row!r}")
 
