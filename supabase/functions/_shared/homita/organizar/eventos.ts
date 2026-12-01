@@ -203,6 +203,8 @@ export const prepararEditarEvento = async (input: Input, c: OrgCtx): Promise<Pre
             details.person_id = deQuienId;
         } else if (deQuienNombre !== undefined) {
             details.name = deQuienNombre;
+            // Nombre suelto: desvincula la persona anterior para que el details refleje solo lo nuevo.
+            delete details.person_id;
         }
         if (anio !== undefined) details.year = anio;
     }

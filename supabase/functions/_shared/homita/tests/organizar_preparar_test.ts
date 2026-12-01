@@ -201,6 +201,20 @@ Deno.test("eventos: editar de_quien/anio en tipado regenera el título y fusiona
     assertEquals(anio.title, "Cumpleaños de Carmen");
 });
 
+Deno.test("eventos: editar de_quien a nombre suelto quita el person_id anterior", async () => {
+    const cur = {
+        id: 7, title: "Cumpleaños de Carmen", date_at: "2026-03-14 00:00:00", alarm: 0, calendar_type: "birthday",
+        details: { name: "Carmen", person_id: 20, year: 1948 }, recurrence: "yearly", all_day: true,
+    };
+    const c = ctx(
+        { calendar: [{ id: 3, name: "Cumpleaños", type: "birthday", defaults: {} }], "calendar/type": [BIRTHDAY], person: [] },
+        { "event/detail": cur },
+    );
+    const args = accion(await prepararEditarEvento({ id: 7, de_quien: "Carmen García" }, c)).args;
+    assertEquals(args.title, "Cumpleaños de Carmen García");
+    assertEquals(args.details, { name: "Carmen García", year: 1948 });
+});
+
 Deno.test("eventos: editar de_quien persona del hogar → name y person_id; fuera → falta sin escribir", async () => {
     const cur = {
         id: 7, title: "Cumpleaños de Carmen", date_at: "2026-03-14 00:00:00", alarm: 0, calendar_type: "birthday",
