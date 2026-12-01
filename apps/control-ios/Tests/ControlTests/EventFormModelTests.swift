@@ -295,6 +295,51 @@ final class EventFormModelTests: XCTestCase {
         XCTAssertNil(req.alarm_off)
     }
 
+    func testUpdateRequestOmitsUnchangedAllDayAndRecurrence() {
+        // R3-01/R3-02: evento general no-recurrente y sin todo el día editado sin tocar esas filas.
+        // El draft se construye con el mismo código puro que usa la vista (draftAllDay/draftRecurrence),
+        // no con valores manuales nil.
+        let original = event(5, calendarId: 1, title: "Reunión", dateAt: "2026-11-10 09:00:00")
+        let model = EventFormModel(calendars: [calendar(1, name: "Familia")], types: [], event: original)
+        let config = model.config
+        let isRoutine = original.routine_id != nil
+        let draft = EventDraft(
+            calendarId: 1, title: "Reunión", dateAt: "2026-11-10 09:00:00", personIds: [],
+            allDay: EventFormModel.draftAllDay(config: config, isRoutineSession: isRoutine,
+                                                event: original, allDay: original.isAllDay),
+            recurrence: EventFormModel.draftRecurrence(config: config, isRoutineSession: isRoutine,
+                                                       event: original, recurrence: original.recurrence)
+        )
+        let req = EventFormModel.updateRequest(draft: draft, editing: original)
+        XCTAssertNil(req.all_day)
+        XCTAssertNil(req.recurrence)
+        let body = json(req)
+        XCTAssertFalse(body.contains("all_day"))
+        XCTAssertFalse(body.contains("recurrence"))
+    }
+
+    func testUpdateRequestSendsChangedAllDayAndRecurrence() {
+        // R3-01: al tocar «Todo el día» o «Se repite» sí se mandan (no sobre-omitir).
+        let original = event(5, calendarId: 1, title: "Reunión", dateAt: "2026-11-10 09:00:00",
+                             recurrence: "yearly")
+        let model = EventFormModel(calendars: [calendar(1, name: "Familia")], types: [], event: original)
+        let config = model.config
+        let isRoutine = original.routine_id != nil
+        let draft = EventDraft(
+            calendarId: 1, title: "Reunión", dateAt: "2026-11-10 09:00:00", personIds: [],
+            allDay: EventFormModel.draftAllDay(config: config, isRoutineSession: isRoutine,
+                                                event: original, allDay: true),
+            recurrence: EventFormModel.draftRecurrence(config: config, isRoutineSession: isRoutine,
+                                                       event: original, recurrence: nil)
+        )
+        let req = EventFormModel.updateRequest(draft: draft, editing: original)
+        XCTAssertEqual(req.all_day, true)
+        XCTAssertEqual(req.recurrence, "") // quitar la repetición existente
+        let body = json(req)
+        XCTAssertTrue(body.contains("all_day"))
+        XCTAssertTrue(body.contains("recurrence"))
+    }
+
     func testAlarmRequestMapsChoice() {
         XCTAssertEqual(EventFormModel.alarmRequest(eventId: 5, choice: .inherit),
                        SetEventAlarmRequest(event_id: 5, alarm: nil, alarm_off: nil))

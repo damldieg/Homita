@@ -205,6 +205,26 @@ public struct EventFormModel {
         (try? JSONEncoder().encode(details).count) ?? 0
     }
 
+    /// `all_day` del borrador (draft real de la vista). `nil` = se omite. En edición se omite si no
+    /// cambió respecto al ancla (mismo patrón que `draftNotes`): un evento general editado sin tocar
+    /// «Todo el día» no manda `all_day`.
+    public static func draftAllDay(config: EventFormConfig, isRoutineSession: Bool, event: EventEntry?, allDay: Bool) -> Bool? {
+        if config.isBirthday { return true }
+        guard !isRoutineSession else { return nil }
+        if event == nil { return allDay ? true : nil }
+        return allDay == event?.isAllDay ? nil : allDay
+    }
+
+    /// `recurrence` del borrador (draft real de la vista). `nil` = se omite. En edición se omite si
+    /// no cambió; `""` quita la repetición (el usuario eligió «Nunca» sobre una que existía).
+    public static func draftRecurrence(config: EventFormConfig, isRoutineSession: Bool, event: EventEntry?, recurrence: String?) -> String? {
+        if config.isBirthday { return "yearly" }
+        guard !isRoutineSession else { return nil }
+        if event == nil { return recurrence }
+        if recurrence == event?.recurrence { return nil }
+        return recurrence ?? ""
+    }
+
     /// `EventDraft` → `CreateEventRequest`. El título nil (alta de Cumpleaños) se omite (A4); el
     /// resto de claves nuevas solo si el borrador las lleva (backend antiguo: body idéntico al de hoy).
     public static func createRequest(draft: EventDraft) -> CreateEventRequest {

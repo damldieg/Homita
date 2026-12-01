@@ -245,17 +245,13 @@ private struct EventFormBody: View {
     }
 
     private var draftAllDay: Bool? {
-        if config.isBirthday { return true }
-        guard !isRoutineSession else { return nil }
-        if event == nil { return allDay ? true : nil }
-        return allDay
+        EventFormModel.draftAllDay(config: config, isRoutineSession: isRoutineSession,
+                                   event: event, allDay: allDay)
     }
 
     private var draftRecurrence: String? {
-        if config.isBirthday { return "yearly" }
-        guard !isRoutineSession else { return nil }
-        if event == nil { return recurrence }
-        return recurrence ?? ""
+        EventFormModel.draftRecurrence(config: config, isRoutineSession: isRoutineSession,
+                                       event: event, recurrence: recurrence)
     }
 
     private var draftNotes: String? {
