@@ -20,6 +20,10 @@ public final class CalendarStore: WriteFailureReporting {
     public private(set) var linkedRoutines: [RoutineEntry] = []
     public private(set) var linkedLoaded = false
 
+    /// Catálogo de tipos (`GET calendar/type`, 0056). Vacío si falla o si el servidor no lo envía
+    /// (A11: solo existe «General»).
+    public private(set) var types: [CalendarTypeEntry] = []
+
     private let repo: CalendarRepository
     private let events: EventRepository?
     private let routines: RoutineRepository?
@@ -63,6 +67,15 @@ public final class CalendarStore: WriteFailureReporting {
             calendars = try await repo.index()
         } catch {
             report(error)
+        }
+    }
+
+    /// Carga el catálogo de tipos (tolerante, A11): un fallo deja `types` vacío → solo General.
+    public func loadTypes() async {
+        do {
+            types = try await repo.types()
+        } catch {
+            types = []
         }
     }
 

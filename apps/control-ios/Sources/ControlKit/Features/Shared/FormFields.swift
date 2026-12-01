@@ -1,4 +1,5 @@
 import SwiftUI
+import HomitaShared
 #if canImport(ComponentsKit)
 import ComponentsKit
 #endif
@@ -28,8 +29,93 @@ struct AlarmField: View {
                 ),
                 items: [(id: Self.noAlarm, title: "Sin aviso")] + AlarmOption.minutes.map { (id: $0, title: AlarmOption.label($0)) }
             )
-            HomitaFootnote(text: "La alarma se guarda en el servidor. El aviso en este iPhone llegará con las notificaciones (fase 3).")
+            HomitaFootnote(text: "La alarma se guarda en el servidor. El aviso en este iPhone llegará con las notificaciones.")
         }
+    }
+}
+
+/// Aviso de evento en fila compacta con menú (CAL-05): «Por defecto del calendario (X)», las
+/// opciones de A2 según todo el día o con hora, y «Sin aviso». Al heredar se muestra la nota
+/// «Todos los del calendario reciben este aviso». Un valor fuera de la lista se muestra como
+/// «N min antes» sin perderlo.
+struct AlarmRow: View {
+    /// Todo el día (cambia las opciones de A2).
+    let allDay: Bool
+    @Binding var choice: EventAlarmChoice
+    /// Etiqueta del aviso heredado (p. ej. «Por defecto del calendario (10 min antes)»).
+    var inheritedLabel: String = "Por defecto del calendario"
+    /// Muestra la nota «Todos los del calendario reciben este aviso» (aviso heredado).
+    var showsInheritedNote: Bool = false
+
+    private var options: [EventAlarmOption] { EventFormModel.alarmOptions(allDay: allDay) }
+    private var anchorTime: String { NotificationPreferencesStore().load().allDayAnchorTimeText }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s2) {
+            Menu {
+                Button {
+                    choice = .inherit
+                } label: {
+                    if choice == .inherit {
+                        Label(inheritedLabel, systemImage: "checkmark")
+                    } else {
+                        Text(inheritedLabel)
+                    }
+                }
+                ForEach(options, id: \.minutes) { option in
+                    Button {
+                        choice = .minutes(option.minutes)
+                    } label: {
+                        if choice == .minutes(option.minutes) {
+                            Label(displayLabel(option), systemImage: "checkmark")
+                        } else {
+                            Text(displayLabel(option))
+                        }
+                    }
+                }
+                Button {
+                    choice = .off
+                } label: {
+                    if choice == .off {
+                        Label("Sin aviso", systemImage: "checkmark")
+                    } else {
+                        Text("Sin aviso")
+                    }
+                }
+            } label: {
+                HomitaLabeledRow("Aviso") {
+                    HStack(spacing: 4) {
+                        Text(currentLabel)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .font(HomitaFont.inter(15, weight: .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.ink)
+                }
+            }
+            .accessibilityIdentifier("event.alarm")
+            if showsInheritedNote {
+                HomitaFootnote(text: "Todos los del calendario reciben este aviso.")
+            }
+            if allDay {
+                HomitaFootnote(text: "El aviso de todo el día llega a las \(anchorTime) (Ajustes › Notificaciones).")
+            }
+        }
+    }
+
+    /// Etiqueta del valor actual de la fila.
+    private var currentLabel: String {
+        switch choice {
+        case .inherit: return inheritedLabel
+        case .off: return "Sin aviso"
+        case .minutes(let n): return displayLabel(EventAlarmOption(minutes: n, label: EventFormModel.alarmOptions(allDay: allDay).first(where: { $0.minutes == n })?.label ?? ""))
+        }
+    }
+
+    /// Etiqueta de una opción: «El mismo día · 09:00» en todo el día; fuera de lista, «N min antes».
+    private func displayLabel(_ option: EventAlarmOption) -> String {
+        if allDay && option.minutes == 0 { return "El mismo día · \(anchorTime)" }
+        if option.label.isEmpty { return "\(option.minutes) min antes" }
+        return option.label
     }
 }
 
@@ -64,6 +150,85 @@ struct PersonSelector: View {
                 }
             }
         }
+    }
+}
+
+/// «Para» con chips (CAL-05): las personas elegidas como chips con inicial y color, más un chip «+»
+/// que abre un menú de selección. Sustituye a las casillas de `PersonSelector` en el evento.
+struct PersonChips: View {
+    let persons: [PersonEntry]
+    @Binding var selected: [Int]
+
+    var body: some View {
+        if persons.isEmpty {
+            HomitaFootnote(text: "Aún no tienes personas. Créalas en Ajustes › Personas.")
+        } else {
+            KitoFlowLayout(spacing: 6) {
+                ForEach(selectedPersons, id: \.id) { person in
+                    chip(person)
+                }
+                Menu {
+                    ForEach(persons, id: \.id) { person in
+                        Toggle(person.name, isOn: Binding(
+                            get: { selected.contains(person.id) },
+                            set: { isOn in
+                                if isOn {
+                                    if !selected.contains(person.id) { selected.append(person.id) }
+                                } else {
+                                    selected.removeAll { $0 == person.id }
+                                }
+                            }
+                        ))
+                    }
+                } label: {
+                    addChip
+                }
+            }
+        }
+    }
+
+    private var selectedPersons: [PersonEntry] {
+        persons.filter { selected.contains($0.id) }
+    }
+
+    private func chip(_ person: PersonEntry) -> some View {
+        HStack(spacing: 7) {
+            PersonAvatar(name: person.name, colorHex: person.color, size: 24)
+            Text(person.name)
+                .font(HomitaFont.inter(13, weight: .semibold, relativeTo: .footnote))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+            Button {
+                selected.removeAll { $0 == person.id }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSoft)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Quitar \(person.name)")
+        }
+        .padding(.leading, 4)
+        .padding(.trailing, 10)
+        .padding(.vertical, 4)
+        .background(Palette.surface2, in: Capsule())
+        .overlay(Capsule().stroke(Palette.line, lineWidth: 1))
+    }
+
+    private var addChip: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "plus")
+                .font(.footnote.weight(.semibold))
+            if selected.isEmpty {
+                Text("Añadir personas")
+            }
+        }
+        .font(HomitaFont.inter(13, weight: .semibold, relativeTo: .footnote))
+        .foregroundStyle(Palette.accent)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .overlay(Capsule().strokeBorder(Palette.accent, style: StrokeStyle(lineWidth: 1, dash: [4])))
+        .accessibilityLabel("Añadir personas")
     }
 }
 

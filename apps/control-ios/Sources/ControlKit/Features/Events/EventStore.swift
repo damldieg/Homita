@@ -138,6 +138,12 @@ public final class EventStore: WriteFailureReporting {
         }
     }
 
+    /// `GET event/detail` del ancla de una serie u ocurrencia (A8): las fechas del formulario salen
+    /// del ancla, no de la ocurrencia.
+    public func detail(id: Int) async throws -> EventEntry {
+        try await repo.detail(id: id, timezone: timezone)
+    }
+
     public func delete(_ event: EventEntry) async {
         await performWrite { store in
             _ = try await store.repo.delete(id: event.id, timezone: store.timezone)
