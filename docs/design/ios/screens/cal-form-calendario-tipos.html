@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="es" data-wf-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAL-07 Calendario · alta y edición por tipos</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+/* Alta/edición de calendario por tipos (no está en components.css) */
+.qa { max-width: 1400px; margin: 0 auto 20px; background: #FFF4CC; border: 1px solid #E4D5A8; border-radius: 12px; padding: 16px 20px; font: 400 14px/21px var(--font); color: #3a3200; }
+.qa h2 { font: 700 14px/20px var(--font); margin-bottom: 6px; color: #3a3200; }
+.qa li { margin-left: 18px; }
+.qa b { color: #3a3200; }
+.qa .rec { color: #5C4300; }
+.qa code { font: 500 13px/18px ui-monospace, monospace; }
+.off { opacity: .4; }
+.phone.tall { height: 1560px; }
+.phone.tall .scroll { padding-bottom: 24px; }
+.nav .txt.strong { font: var(--t-body-b); }
+.frow { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.frow:first-child { border-top: 0; }
+.frow .lbl { width: 150px; flex: none; color: var(--text-2); font: var(--t-body); }
+.frow .val { flex: 1; min-width: 0; text-align: right; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.frow .val .t { font: var(--t-body); }
+.frow .val.chev::after { content: "›"; color: var(--text-3); font: 400 22px/1 var(--font); margin-left: 2px; flex: none; }
+.pill { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; background: var(--bg-sunken); font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Selector de tipo (desplegable en fila, como Compartir/Aviso) */
+.type-menu { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-float); overflow: hidden; }
+.type-menu .opt { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px var(--s4); }
+.type-menu .opt + .opt { border-top: 1px solid var(--line); }
+.type-menu .opt.on { background: var(--accent-soft); }
+.type-menu .opt .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: var(--bg-sunken); font-style: normal; flex: none; }
+.type-menu .opt.on .ic { background: var(--surface); }
+.type-menu .opt .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.type-menu .opt .n { font: 600 15px/20px var(--font); }
+.type-menu .opt.on .n { color: var(--accent); }
+.type-menu .opt .s { font: var(--t-sub); color: var(--text-2); }
+.type-menu .opt .ck { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--text-3); display: grid; place-items: center; flex: none; }
+.type-menu .opt.on .ck { border-color: var(--accent); background: var(--accent); }
+.type-menu .opt.on .ck::after { content: "✓"; color: #fff; font: 700 12px/1 var(--font); }
+/* Color */
+.swatches { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: var(--s2) 0; }
+.swatches i { width: 30px; height: 30px; border-radius: 50%; background: var(--c); display: block; flex: none; }
+.swatches i.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
+.swatches .pers { width: auto; padding: 0 12px; height: 30px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font: 600 13px/28px var(--font); color: var(--text-2); }
+/* Compartir (radios) */
+.radio { display: flex; align-items: center; gap: var(--s3); min-height: 44px; font: var(--t-body); }
+.radio i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--text-3); flex: none; display: grid; place-items: center; }
+.radio.on i { border-color: var(--accent); }
+.radio.on i::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.note { font: 400 13px/18px var(--font); color: var(--text-2); padding: 0 0 var(--s2); }
+.foot { margin-top: var(--s2); display: flex; flex-direction: column; gap: var(--s3); }
+.sheet h3 { font: var(--t-title); margin-bottom: var(--s2); }
+.sheet p { font: var(--t-sub); color: var(--text-2); margin-bottom: var(--s4); }
+.sheet .btn { margin-top: var(--s2); }
+.sheet.tall { max-height: 82%; overflow: auto; }
+/* Vista previa de conversión */
+.pv h4 { font: 600 12px/16px var(--font); color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 4px; }
+.pv h4:first-child { margin-top: 0; }
+.pvrow { display: flex; align-items: center; gap: 8px; min-height: 34px; font: var(--t-sub); border-top: 1px solid var(--line); }
+.pvrow .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvrow .reason { color: var(--text-2); }
+.pvrow.ok::before { content: "✓"; color: var(--ok); font-weight: 700; }
+.pvrow.skip::before { content: "—"; color: var(--text-3); }
+.pvrow.dup::before { content: "≡"; color: var(--warn); font-weight: 700; }
+/* Sugerencia en la lista */
+.suggest { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-lg); color: var(--accent); margin-bottom: 12px; }
+.suggest .ico { font-size: 24px; }
+.suggest .grow { flex: 1; }
+.suggest .t { font: 600 17px/22px var(--font); }
+.suggest .s { font: var(--t-sub); color: var(--text-2); }
+.sh { display: flex; align-items: center; gap: 8px; padding: 14px 4px 8px; font: 600 15px/20px var(--font); color: var(--text-2); }
+.sh .cnt { margin-left: auto; font: 700 13px/1 var(--font); padding: 5px 9px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); }
+.cal-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); margin-bottom: 10px; }
+.cal-row .dot14 { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--c); }
+.cal-row .name { flex: 1; font: 600 17px/22px var(--font); }
+.cal-row .badge { font-variant-numeric: tabular-nums; }
+/* Fila de evento: todo el día + icono + Cumple N */
+.evrow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); margin-bottom: 10px; }
+.evrow .bar5 { width: 5px; align-self: stretch; border-radius: 0 3px 3px 0; background: var(--c); flex: none; }
+.evrow .tic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 16px; background: var(--accent-soft); flex: none; }
+.evrow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.evrow .t { font: 600 17px/22px var(--font); }
+.evrow .s { font: 600 12px/16px var(--font); color: var(--text-2); text-transform: uppercase; letter-spacing: .02em; }
+.evrow .age { font: 600 13px/18px var(--font); color: var(--accent); }
+</style>
+</head>
+<body>
+<!-- CAL-07/CAL-04: alta y edición de calendario por tipos, hoja de conversión a Cumpleaños, sugerencia en la lista y fila de evento. -->
+<header class="wf-head">
+  <div class="id">CAL-07 / CAL-04 · calendario · alta y edición por tipos · epic E3</div>
+  <h1>Calendario (alta y edición por tipos)</h1>
+  <p>Alta con selector de tipo (General, Cumpleaños), nombre, color, «¿Con quién lo compartes?» (Todo el hogar · Solo yo · Elegir) y aviso por defecto. En edición (owner) se añade el aviso por defecto y «Convertir en Cumpleaños», con hoja de vista previa (convertidos, omitidos con motivo, duplicados) y confirmación. La lista muestra la sugerencia «Crear Cumpleaños»; las filas de evento, «Todo el día», icono por tipo y «Cumple N».</p>
+  <nav class="wf-nav">
+    <a href="../index.html">← Índice</a>
+    <a href="cal-calendarios.html">Calendarios</a>
+    <a href="cal-form-evento-tipos.html">Evento por tipos →</a>
+    <a href="cal-form-cumpleanos.html">Cumpleaños →</a>
+    <a href="cal-detalle-calendario.html">Editor (fase actual) →</a>
+  </nav>
+</header>
+
+<div class="qa">
+  <h2>Decisiones abiertas (gate del batch 0)</h2>
+  <ul>
+    <li><b>Q1.</b> ¿La fila «Aviso» edita el aviso propio o el del evento para todos (<code>event_alarm</code>)? <span class="rec">Recomendado: el propio</span>.</li>
+    <li><b>Q2.</b> ¿«Ideas de regalo» van en <code>notes</code>? <span class="rec">Recomendado: sí</span>.</li>
+    <li><b>Q3.</b> ¿Revertir la conversión desde iOS? <span class="rec">Recomendado: no en esta fase</span>.</li>
+  </ul>
+</div>
+
+<div class="states">
+
+  <!-- 1. ALTA CON SELECTOR DE TIPO -->
+  <section class="state">
+    <div class="label">1 · Alta con selector de tipo<small>El tipo se elige en una fila desplegable (etiqueta «Tipo» + valor + chevron), como «Compartir» o «Aviso por defecto». «General» por defecto</small></div>
+    <div class="phone">
+      <div class="status"><span>20:08</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-calendarios.html">Cancelar</a>
+          <span class="center">Nuevo calendario</span>
+          <a class="txt strong off">Crear</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="frow"><span class="lbl">Tipo</span><span class="val chev"><span class="t">General</span></span></div>
+            <div class="frow"><span class="lbl">Nombre</span><span class="val"><span class="t" style="color:var(--text-3)">Nombre</span></span></div>
+            <div class="frow"><span class="lbl">Color</span><span class="val"><span class="pill" style="background:var(--accent)"></span></span></div>
+            <div class="frow"><span class="lbl">Compartir</span><span class="val chev"><span class="t">Todo el hogar</span></span></div>
+            <div class="frow"><span class="lbl">Aviso por defecto</span><span class="val chev"><span class="t">10 min antes</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. MENÚ DE TIPO ABIERTO -->
+  <section class="state">
+    <div class="label">2 · Menú de tipo abierto<small>Al tocar «Tipo» se abre el desplegable con las opciones del catálogo (General, Cumpleaños) y una nota de qué cambia cada una</small></div>
+    <div class="phone tall">
+      <div class="status"><span>20:08</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-calendarios.html">Cancelar</a>
+          <span class="center">Nuevo calendario</span>
+          <a class="txt strong off">Crear</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="frow" style="border-top:0"><span class="lbl">Tipo</span><span class="val chev"><span class="t">General</span></span></div>
+            <div class="type-menu">
+              <div class="opt on"><i class="ic">▦</i><span class="body"><span class="n">General</span><span class="s">Eventos con fecha, hora, aviso y repetición</span></span><span class="ck"></span></div>
+              <div class="opt"><i class="ic">🎁</i><span class="body"><span class="n">Cumpleaños</span><span class="s">Solo día, cada año y la edad («Cumple N»)</span></span><span class="ck"></span></div>
+            </div>
+            <div class="note">El tipo define los campos del formulario de evento.</div>
+            <div class="frow"><span class="lbl">Nombre</span><span class="val"><span class="t" style="color:var(--text-3)">Nombre</span></span></div>
+            <div class="frow"><span class="lbl">Color</span><span class="val"><span class="pill" style="background:var(--accent)"></span></span></div>
+            <div class="frow"><span class="lbl">Compartir</span><span class="val chev"><span class="t">Todo el hogar</span></span></div>
+            <div class="frow"><span class="lbl">Aviso por defecto</span><span class="val chev"><span class="t">10 min antes</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. ALTA CON NOMBRE, COLOR, COMPARTIR Y AVISO -->
+  <section class="state">
+    <div class="label">3 · Alta con nombre, color, compartición (3 opciones) y aviso<small>Tipo «Cumpleaños». «¿Con quién lo compartes?»: Todo el hogar · Solo yo · Elegir. Aviso por defecto del tipo</small></div>
+    <div class="phone tall">
+      <div class="status"><span>20:08</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-calendarios.html">Cancelar</a>
+          <span class="center">Nuevo calendario</span>
+          <a class="txt strong go" href="cal-calendarios.html">Crear</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="frow"><span class="lbl">Tipo</span><span class="val chev"><span class="t">Cumpleaños</span></span></div>
+            <div class="frow"><span class="lbl">Nombre</span><span class="val"><span class="t">Cumpleaños</span></span></div>
+            <div class="frow" style="border-top:0"><span class="lbl">Color</span><span class="val"></span></div>
+            <div class="swatches">
+              <i style="--c:var(--person-1)" class="on"></i>
+              <i style="--c:var(--person-2)"></i>
+              <i style="--c:var(--person-3)"></i>
+              <i style="--c:var(--person-4)"></i>
+              <i style="--c:var(--person-5)"></i>
+              <span class="pers">Personalizado</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">☺</div><h3>¿Con quién lo compartes?</h3></div>
+            <div class="radio on"><i></i>Todo el hogar</div>
+            <div class="radio"><i></i>Solo yo</div>
+            <div class="radio"><i></i>Elegir</div>
+            <div class="note">«Elegir» crea el calendario y abre las personas con acceso.</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">◔</div><h3>Aviso por defecto</h3></div>
+            <div class="frow"><span class="lbl">Todo el día</span><span class="val chev"><span class="t">El mismo día · 09:00</span></span></div>
+            <div class="note">Los eventos de este calendario heredan este aviso.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. EDICIÓN (OWNER) CON AVISO Y CONVERTIR -->
+  <section class="state">
+    <div class="label">4 · Edición (owner) con aviso por defecto y «Convertir en Cumpleaños»<small>Owner de un calendario «general» cuyo nombre empieza por «cumple»: aparece «Convertir en Cumpleaños»</small></div>
+    <div class="phone tall">
+      <div class="status"><span>20:07</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-calendarios.html">Cancelar</a>
+          <span class="center">Editar calendario</span>
+          <a class="txt strong go" href="cal-calendarios.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="frow"><span class="lbl">Nombre</span><span class="val"><span class="t">Cumple familia</span></span></div>
+            <div class="frow"><span class="lbl">Color</span><span class="val"><span class="pill" style="background:var(--person-3)"></span></span></div>
+            <div class="frow"><span class="lbl">Tipo</span><span class="val"><span class="t">General</span></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">◔</div><h3>Aviso por defecto</h3></div>
+            <div class="frow"><span class="lbl">Con hora</span><span class="val chev"><span class="t">10 min antes</span></span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div class="ico">🎁</div><h3>Convertir en Cumpleaños</h3></div>
+            <div class="note">Convierte los eventos de este calendario en cumpleaños. Podrás revisar los cambios antes de aplicar.</div>
+            <a class="btn secondary" href="#preview" style="min-height:44px">Convertir en Cumpleaños</a>
+          </div>
+          <div class="foot">
+            <a class="btn danger" href="#eliminar">Eliminar calendario</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. HOJA DE VISTA PREVIA Y CONFIRMACIÓN -->
+  <section class="state" id="preview">
+    <div class="label">5 · Hoja de vista previa de conversión<small>Convertidos, omitidos con motivo y duplicados. Confirmar aplica (sin revertir desde iOS)</small></div>
+    <div class="phone">
+      <div class="status"><span>20:07</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav">
+          <a class="txt go" href="cal-calendarios.html">Cancelar</a>
+          <span class="center">Editar calendario</span>
+          <a class="txt strong go" href="cal-calendarios.html">Guardar</a>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="frow"><span class="lbl">Nombre</span><span class="val"><span class="t">Cumple familia</span></span></div>
+            <div class="frow"><span class="lbl">Tipo</span><span class="val"><span class="t">General</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet tall">
+        <h3>Convertir en Cumpleaños</h3>
+        <div class="pv">
+          <h4>Se convertirán · 2</h4>
+          <div class="pvrow ok"><span class="grow">Cumple de Lucía</span><span class="reason">→ 12 Nov</span></div>
+          <div class="pvrow ok"><span class="grow">Cumple de Marcos</span><span class="reason">→ 3 May</span></div>
+          <h4>Se omitirán · 1</h4>
+          <div class="pvrow skip"><span class="grow">Cena de empresa</span><span class="reason">sin fecha de cumpleaños</span></div>
+          <h4>Duplicados · 1</h4>
+          <div class="pvrow dup"><span class="grow">Cumple de Lucía (2)</span><span class="reason">ya existe</span></div>
+        </div>
+        <p style="margin-top:12px">No se puede deshacer la conversión desde la app.</p>
+        <a class="btn primary go" href="cal-calendarios.html">Convertir</a>
+        <a class="btn secondary" href="#preview">Cancelar</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. LISTA CON SUGERENCIA «CREAR CUMPLEAÑOS» -->
+  <section class="state">
+    <div class="label">6 · Lista con la sugerencia «Crear Cumpleaños»<small>Un toque crea un calendario «Cumpleaños» (tipo birthday, compartido con el hogar). Solo si el hogar no tiene ninguno</small></div>
+    <div class="phone">
+      <div class="status"><span>19:30</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="large-title">Calendarios</div>
+        <div class="seg"><a>Eventos</a><a>Rutinas</a><a class="on">Calendarios</a></div>
+        <a class="suggest go" href="cal-form-cumpleanos.html">
+          <span class="ico">🎁</span>
+          <span class="grow"><span class="t">Crear Cumpleaños</span><br><span class="s">Un calendario para los cumpleaños del hogar</span></span>
+          <span class="chev"></span>
+        </a>
+        <div class="sh">Calendarios<span class="cnt">2</span></div>
+        <a class="cal-row go" href="cal-detalle-calendario.html"><span class="dot14" style="--c:var(--person-5)"></span><span class="name">Colegio</span><span class="badge">2</span></a>
+        <a class="cal-row go" href="cal-detalle-calendario.html"><span class="dot14" style="--c:var(--person-1)"></span><span class="name">Familia</span><span class="badge">7</span></a>
+      </div>
+      <nav class="tabbar"><a><i>⌂</i>Inicio</a><a><i>☑</i>Tareas</a><a class="on"><i>▦</i>Calendario</a><a><i>☺☺</i>Hogar</a><a><i>●</i>Ajustes</a></nav>
+    </div>
+  </section>
+
+  <!-- 7. FILA DE EVENTO: TODO EL DÍA + ICONO + CUMPLE N -->
+  <section class="state">
+    <div class="label">7 · Fila de evento con «Todo el día», icono y «Cumple N»<small>La fila muestra «Todo el día» en vez de hora, el icono del tipo (🎁) y la edad «Cumple 8»</small></div>
+    <div class="phone">
+      <div class="status"><span>19:30</span><span>▂▄▆ ᯤ ▮</span></div>
+      <div class="scroll">
+        <div class="nav"><span></span><a class="btn-icon" href="cal-form-evento-tipos.html" aria-label="Nuevo evento">+</a></div>
+        <div class="large-title">Eventos</div>
+        <div class="seg"><a class="on">Eventos</a><a>Rutinas</a><a>Calendarios</a></div>
+        <div class="dayh" style="display:flex;align-items:center;gap:8px;padding:14px 4px 8px;font:600 15px/20px var(--font);color:var(--text-2)">Jueves, 12 de noviembre<span class="sh cnt">3</span></div>
+        <a class="evrow go" href="cal-form-cumpleanos.html">
+          <span class="bar5" style="--c:var(--person-3)"></span>
+          <span class="tic">🎁</span>
+          <span class="grow"><span class="t">Cumple de Lucía</span><span class="s">JUE, 12 NOV · Todo el día</span></span>
+          <span class="age">Cumple 8</span>
+        </a>
+        <a class="evrow go" href="cal-form-evento-tipos.html">
+          <span class="bar5" style="--c:var(--person-1)"></span>
+          <span class="tic">▦</span>
+          <span class="grow"><span class="t">Cena con los abuelos</span><span class="s">JUE, 12 NOV · 20:30</span></span>
+        </a>
+        <a class="evrow go" href="cal-form-evento-tipos.html">
+          <span class="bar5" style="--c:var(--person-3)"></span>
+          <span class="tic">🎁</span>
+          <span class="grow"><span class="t">Cumple de Marcos</span><span class="s">SÁB, 14 NOV · Todo el día</span></span>
+          <span class="age">Cumple 40</span>
+        </a>
+      </div>
+      <nav class="tabbar"><a><i>⌂</i>Inicio</a><a><i>☑</i>Tareas</a><a class="on"><i>▦</i>Calendario</a><a><i>☺☺</i>Hogar</a><a><i>●</i>Ajustes</a></nav>
+    </div>
+  </section>
+
+</div>
+
+<aside class="notes">
+  <h2>Cambios respecto a la app actual</h2>
+  <ul>
+    <li><b>Selector de tipo</b> en el alta (desplegable en fila, icono + nombre + nota de qué cambia, desde <code>calendar/type</code>); sin catálogo solo existe «General».</li>
+    <li><b>«¿Con quién lo compartes?»</b>: Todo el hogar · Solo yo · Elegir («Elegir» crea y abre las personas con acceso).</li>
+    <li><b>Aviso por defecto</b> en alta y edición (solo owner).</li>
+    <li><b>«Convertir en Cumpleaños»</b> (owner, tipo general, nombre que empieza por «cumple») con hoja de vista previa y confirmación. Sin revertir desde iOS.</li>
+    <li><b>Sugerencia «Crear Cumpleaños»</b> en la lista (un toque) si el hogar no tiene un calendario birthday.</li>
+    <li>Filas de evento: «Todo el día», icono por tipo y «Cumple N».</li>
+  </ul>
+  <h2>Reglas de negocio</h2>
+  <ul>
+    <li>Alta: tipo, nombre (no vacío), color, compartición y aviso por defecto. «Crear» desactivado sin nombre.</li>
+    <li>Conversión: <code>dry_run</code> para la vista previa (convertidos, omitidos con motivo, duplicados); aplicar tras confirmar.</li>
+    <li>El aviso por defecto se fusiona con los <code>defaults</code> del calendario sin descartar claves existentes.</li>
+  </ul>
+  <h2>Conexiones</h2>
+  <ul>
+    <li>Entra desde: Calendarios («Nuevo calendario» / tocar una tarjeta / «Crear Cumpleaños»).</li>
+    <li>Sale a: Calendarios (Cancelar, Crear, Guardar, Convertir).</li>
+    <li>El formulario de evento (general y Cumpleaños) está en cal-form-evento-tipos.html y cal-form-cumpleanos.html.</li>
+  </ul>
+</aside>
+</body>
+</html>
