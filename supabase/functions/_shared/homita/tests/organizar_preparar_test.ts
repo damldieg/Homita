@@ -23,6 +23,23 @@ const valor = (p: Preparacion) => {
     return p.valor;
 };
 
+// Catálogo mínimo de Cumpleaños (0056) y calendario tipado para los casos de crear evento.
+const BIRTHDAY = {
+    code: "birthday",
+    defaults: { recurrence: "yearly", all_day: true, alarm: 0, title_template: "Cumpleaños de {name}" },
+    fields: [
+        { key: "name", type: "text", required: true, max: 100 },
+        { key: "person_id", type: "person", required: false },
+        { key: "year", type: "year", required: false },
+    ],
+};
+const cumple = (personas: Record<string, unknown>[] = [], escribir?: OrgCtx["escribir"]): OrgCtx =>
+    ctx(
+        { calendar: [{ id: 3, name: "Cumpleaños", type: "birthday", defaults: {} }], "calendar/type": [BIRTHDAY], person: personas },
+        {},
+        escribir ? { escribir } : {},
+    );
+
 Deno.test("listas: alta con color por defecto y clave calculada del cuerpo; falta sin nombre", async () => {
     let visto: unknown;
     const p = await prepararCrearLista({ nombre: " Viaje " }, (cuerpo) => {
@@ -70,6 +87,68 @@ Deno.test("eventos: editar conserva la alarma y la hora; alta con calendario ún
         calendar_id: 10, title: "Cena", date_at: "2026-12-01 20:30:00",
     });
     assertEquals(valor(await prepararCrearEvento({ titulo: "Cena", inicio: "2026-12-01" }, c)), { falta: ["inicio (fecha y hora)"] });
+});
+
+Deno.test("eventos: cumpleaños con solo fecha → all_day, recurrence y details (título omitido)", async () => {
+    const p = await prepararCrearEvento({ inicio: "2026-03-14", de_quien: "Carmen", anio: 1948 }, cumple());
+    assertEquals(accion(p).args, {
+        calendar_id: 3,
+        date_at: "2026-03-14 00:00:00",
+        all_day: true,
+        recurrence: "yearly",
+        details: { name: "Carmen", year: 1948 },
+    });
+});
+
+Deno.test("eventos: cumpleaños sin de_quien → falta sin escribir", async () => {
+    let escrituras = 0;
+    const c = cumple([], () => {
+        escrituras++;
+        return Promise.resolve(respuesta({}));
+    });
+    assertEquals(valor(await prepararCrearEvento({ inicio: "2026-03-14", anio: 1948 }, c)), { falta: ["de quién es"] });
+    assertEquals(escrituras, 0);
+});
+
+Deno.test("eventos: de_quien persona fuera del hogar → falta sin escribir; del hogar → name y person_id", async () => {
+    let escrituras = 0;
+    const fuera = cumple([{ id: 20, name: "Lucía", home_id: 8 }], () => {
+        escrituras++;
+        return Promise.resolve(respuesta({}));
+    });
+    assertEquals(valor(await prepararCrearEvento({ inicio: "2026-03-14", de_quien: 20 }, fuera)), { falta: ["de quién es"] });
+    assertEquals(escrituras, 0);
+
+    const enCasa = cumple([{ id: 20, name: "Carmen", home_id: 7, app_user_id: null }]);
+    assertEquals(accion(await prepararCrearEvento({ inicio: "2026-03-14", de_quien: 20, anio: 1948 }, enCasa)).args.details,
+        { name: "Carmen", person_id: 20, year: 1948 });
+});
+
+Deno.test("eventos: fin en una serie no manda end_date; en general sin repetición sí", async () => {
+    const serie = accion(await prepararCrearEvento({ inicio: "2026-03-14", de_quien: "Carmen", fin: "2026-03-16" }, cumple())).args;
+    assertEquals(serie.recurrence, "yearly");
+    assert(!("end_date" in serie), "serie + end_date no conviven");
+
+    const general = ctx({ calendar: [{ id: 10, name: "Familia" }] });
+    assertEquals(accion(await prepararCrearEvento({ titulo: "Viaje", inicio: "2026-12-01 10:00", fin: "2026-12-03" }, general)).args.end_date, "2026-12-03");
+    const anual = accion(await prepararCrearEvento({ titulo: "Viaje", inicio: "2026-12-01 10:00", fin: "2026-12-03", repetir: "anual" }, general)).args;
+    assertEquals(anual.recurrence, "yearly");
+    assert(!("end_date" in anual), "repetir anual + end_date no conviven");
+});
+
+Deno.test("eventos: todo_el_dia en general, repetir nunca y notas/hasta llegan al api", async () => {
+    const general = ctx({ calendar: [{ id: 10, name: "Familia" }] });
+    const todoElDia = accion(await prepararCrearEvento({ titulo: "Fiesta", inicio: "2026-12-01", todo_el_dia: true }, general)).args;
+    assertEquals(todoElDia.date_at, "2026-12-01 00:00:00");
+    assertEquals(todoElDia.all_day, true);
+
+    const nunca = accion(await prepararCrearEvento({ inicio: "2026-03-14", de_quien: "Carmen", repetir: "nunca" }, cumple())).args;
+    assertEquals(nunca.recurrence, "");
+
+    const conDetalle = accion(await prepararCrearEvento({ titulo: "Viaje", inicio: "2026-12-01 10:00", repetir: "mensual", hasta: "2027-06-01", notas: "Reservar hotel" }, general)).args;
+    assertEquals(conDetalle.recurrence, "monthly");
+    assertEquals(conDetalle.recurrence_until, "2027-06-01");
+    assertEquals(conDetalle.notes, "Reservar hotel");
 });
 
 Deno.test("rutinas: semanal exige días; editar reconstruye el objeto completo y hasta vacío = no termina", async () => {
