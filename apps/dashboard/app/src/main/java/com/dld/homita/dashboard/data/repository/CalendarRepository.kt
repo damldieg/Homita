@@ -5,6 +5,7 @@ import com.dld.homita.dashboard.data.Week
 import com.dld.homita.dashboard.data.bodyOrThrow
 import com.dld.homita.dashboard.data.cache.CachedResource
 import com.dld.homita.dashboard.data.cache.DiskCache
+import com.dld.homita.dashboard.data.sortedForDisplay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -44,8 +45,8 @@ class CalendarRepository(
             val start = monday.atStartOfDay().toEpochSecond(ZoneOffset.UTC)
             val end = monday.plusDays(7).atStartOfDay().toEpochSecond(ZoneOffset.UTC) - 1
             Week(
-                events = api.events(auth, start, end, routine = false, timezone = zone).bodyOrThrow().sortedBy { it.date_at },
-                sessions = api.events(auth, start, end, routine = true, timezone = zone).bodyOrThrow().sortedBy { it.date_at }
+                events = api.events(auth, start, end, routine = false, timezone = zone).bodyOrThrow().sortedForDisplay(),
+                sessions = api.events(auth, start, end, routine = true, timezone = zone).bodyOrThrow().sortedForDisplay()
             )
         }
         result.onSuccess { week ->

@@ -38,10 +38,12 @@ class CalendarRepositoryTest {
         var failure: Exception? = null
         var status = 200
         var endDate: String? = null
+        var eventList: List<Event>? = null
 
         override suspend fun events(auth: String, start: Long, end: Long?, routine: Boolean, timezone: String, dashboard: Boolean): Response<List<Event>> {
             failure?.let { throw it }
             if (status != 200) return Response.error(status, "".toResponseBody())
+            if (!routine && eventList != null) return Response.success(eventList)
             return Response.success(listOf(Event(1, 1, "Casa", "#000000", if (routine) "Rutina" else "Evento", "2026-10-14 10:00:00", end_date = endDate)))
         }
 
@@ -146,5 +148,23 @@ class CalendarRepositoryTest {
         assertEquals(LocalDate.of(2026, 11, 10), vacation.at.toLocalDate())
         assertTrue(vacation.isOngoing(LocalDate.of(2026, 11, 16)))
         assertTrue(vacation.at.toLocalDate() != LocalDate.of(2026, 11, 16))
+    }
+
+    @Test
+    fun twoOccurrencesWithSameIdBothSurviveTheCache() = runBlocking {
+        // AC4: dos ocurrencias de la misma serie (mismo `id`) en fechas distintas no se pisan en la caché.
+        // La identidad de una ocurrencia es id + occurrence_date, nunca solo id.
+        api.eventList = listOf(
+            Event(7, 1, "Casa", "#000000", "Cumple", "2026-10-12 00:00:00",
+                all_day = true, occurrence_date = "2026-10-12", years = 5, calendar_type = "birthday"),
+            Event(7, 1, "Casa", "#000000", "Cumple", "2026-10-13 00:00:00",
+                all_day = true, occurrence_date = "2026-10-13", years = 5, calendar_type = "birthday")
+        )
+        val repository = repository()
+        repository.refresh("token", monday)
+        // Tras reiniciar (lee de disco), ambas ocurrencias del mismo id sobreviven.
+        val events = repository().weeks.value[monday]?.events
+        assertEquals(2, events?.size)
+        assertEquals(listOf(7, 7), events?.map { it.id })
     }
 }
