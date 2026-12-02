@@ -199,7 +199,7 @@ do $$
 declare
     v text;
 begin
-    select string_agg(sig || ' esperado ' || md5_0058 || ' actual ' || coalesce(a.md5, '-'), '; ') into v
+    select string_agg(f.sig || ' esperado ' || md5_0058 || ' actual ' || coalesce(a.md5, '-'), '; ') into v
     from rcat_fn f
     left join (select p.oid::regprocedure::text as sig, md5(pg_get_functiondef(p.oid)) as md5
                from pg_proc p
