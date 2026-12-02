@@ -195,6 +195,66 @@ public struct EventFormModel {
         return persons.filter { $0.kind == "pet" }
     }
 
+    /// Número de un texto de campo (T12): acepta coma o punto decimal; nil si no parsea.
+    public static func numberValue(from text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed.replacingOccurrences(of: ",", with: "."))
+    }
+
+    /// Estado inicial de los campos al editar (T12, 0058): textos por clave y persona elegida por
+    /// clave. Los números del `details` alimentan ambos canales: cada tipo de campo lee solo el
+    /// suyo (`text`/`number`/`year` → textos, `person` → personas), y así la edición funciona
+    /// aunque el catálogo llegue después del estado inicial.
+    public static func initialFieldState(details: EventDetails?) -> (texts: [String: String], persons: [String: Int]) {
+        var texts: [String: String] = [:]
+        var persons: [String: Int] = [:]
+        guard let details else { return (texts, persons) }
+        if let name = details.name { texts["name"] = name }
+        if let year = details.year { texts["year"] = String(year) }
+        if let personId = details.person_id { persons["person_id"] = personId }
+        for (key, value) in details.extra {
+            switch value {
+            case .string(let text): texts[key] = text
+            case .number(let number):
+                texts[key] = number == number.rounded() ? String(Int(number)) : String(number)
+                if let id = Int(exactly: number) { persons[key] = id }
+            default: break
+            }
+        }
+        return (texts, persons)
+    }
+
+    /// `details` desde el estado de los campos (T12, 0058): `name`/`person_id`/`year` van a sus
+    /// claves tipadas, el resto a `extra`. Un `number` que no parsea viaja como string (la
+    /// validación de `fields` lo rechaza con su etiqueta). El marcador `end_date` no es un detail
+    /// (el fin va en su columna). nil si ningún campo lleva valor.
+    public static func fieldDetails(fields: [CalendarTypeField], texts: [String: String],
+                                    persons: [String: Int]) -> EventDetails? {
+        var details = EventDetails()
+        for field in fields where field.type != .endDate {
+            let text = (texts[field.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            switch field.type {
+            case .text:
+                guard !text.isEmpty else { continue }
+                if field.key == "name" { details.name = text } else { details.extra[field.key] = .string(text) }
+            case .number:
+                guard !text.isEmpty else { continue }
+                details.extra[field.key] = numberValue(from: text).map { .number($0) } ?? .string(text)
+            case .year:
+                guard !text.isEmpty, let year = Int(text) else { continue }
+                if field.key == "year" { details.year = year } else { details.extra[field.key] = .number(Double(year)) }
+            case .person:
+                guard let id = persons[field.key] else { continue }
+                if field.key == "person_id" { details.person_id = id } else { details.extra[field.key] = .number(Double(id)) }
+            case .endDate, .unknown:
+                continue
+            }
+        }
+        let empty = details.name == nil && details.person_id == nil && details.year == nil && details.extra.isEmpty
+        return empty ? nil : details
+    }
+
     /// «Cumple N» para un año de nacimiento en el año de la fecha elegida; nil si N ≤ 0.
     public static func ageLabel(birthYear: Int, in year: Int) -> String? {
         let age = year - birthYear

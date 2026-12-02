@@ -149,9 +149,14 @@ public enum CalendarWeekLayout {
 
     public static func typeIconName(for calendar: CalendarEntry?, types: [CalendarTypeEntry]) -> String? {
         guard let code = calendar?.type else { return nil }
-        let icon = types.first(where: { $0.code == code })?.icon
-        guard let icon else { return nil }
-        return knownTypeIcons.contains(icon) ? icon : "calendar"
+        guard let icon = types.first(where: { $0.code == code })?.icon else { return nil }
+        return cardIconName(icon)
+    }
+
+    /// Nombre del SF Symbol para el `icon` de una entrada del catálogo (T11, 0058): misma lista
+    /// blanca; un valor desconocido cae a `calendar`.
+    public static func cardIconName(_ icon: String) -> String {
+        knownTypeIcons.contains(icon) ? icon : "calendar"
     }
 
     // MARK: - Auxiliares

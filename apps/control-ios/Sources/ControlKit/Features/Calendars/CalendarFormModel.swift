@@ -122,6 +122,25 @@ public struct CalendarFormModel {
     /// Opciones de aviso por defecto (minutos) y etiqueta legible.
     public static let alarmMinuteOptions: [Int] = [0, 5, 10, 15, 30, 60, 120, 1440]
 
+    /// Línea de una tarjeta de tipo de la cuadrícula del alta (T11, 0058), derivada solo del
+    /// catálogo (sin tabla fija por código): repetición, «todo el día» y el aviso por defecto con
+    /// su etiqueta legible (T10). Sin defaults → «Sin repetición».
+    public static func typeBlurb(for type: CalendarTypeEntry) -> String {
+        let defaults = type.defaults
+        var parts: [String] = []
+        switch defaults?.recurrence {
+        case "yearly": parts.append("Cada año")
+        case "monthly": parts.append("Cada mes")
+        default: parts.append("Sin repetición")
+        }
+        if defaults?.allDay == true { parts.append("todo el día") }
+        if let minutes = defaults?.alarm, case .minutes(let n) = minutes,
+           let label = EventFormModel.typeAlarmLabel(minutes: n, allDay: defaults?.allDay ?? false) {
+            parts.append("aviso \(label.lowercased())")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     public static func alarmLabel(_ alarm: CalendarDefaults.Alarm, inheritLabel: String = "Por defecto del tipo") -> String {
         switch alarm {
         case .absent: return inheritLabel

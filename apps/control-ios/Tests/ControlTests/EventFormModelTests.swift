@@ -363,6 +363,77 @@ final class EventFormModelTests: XCTestCase {
         XCTAssertNil(EventFormModel.typeAlarmLabel(minutes: nil, allDay: true), "sin aviso definido")
     }
 
+    // MARK: - Estado de campos por tipo (T12, 0058): estado ↔ details
+
+    func testNumberValueParsing() {
+        XCTAssertEqual(EventFormModel.numberValue(from: " 12,5 "), 12.5)
+        XCTAssertEqual(EventFormModel.numberValue(from: "12"), 12)
+        XCTAssertEqual(EventFormModel.numberValue(from: "0"), 0)
+        XCTAssertNil(EventFormModel.numberValue(from: "caro"))
+        XCTAssertNil(EventFormModel.numberValue(from: " "))
+    }
+
+    func testFieldDetailsBuildsTypedAndExtra() {
+        // vacation: destino recortado, coste decimal con coma, `who` vacío fuera; sin persona
+        guard case .fields(_, let vacationFields, _) = catalogModel("vacation").config else {
+            return XCTFail("vacation debería resolver .fields")
+        }
+        let vacation = EventFormModel.fieldDetails(
+            fields: vacationFields, texts: ["destination": "  París ", "who": "  ", "cost": "12,5"], persons: [:]
+        )
+        XCTAssertEqual(vacation?.extra["destination"], .string("París"))
+        XCTAssertEqual(vacation?.extra["cost"], .number(12.5))
+        XCTAssertNil(vacation?.extra["who"])
+
+        // anniversary: el campo year va a la clave tipada
+        guard case .fields(_, let anniversaryFields, _) = catalogModel("anniversary").config else {
+            return XCTFail("anniversary debería resolver .fields")
+        }
+        let anniversary = EventFormModel.fieldDetails(
+            fields: anniversaryFields, texts: ["what": "Boda", "year": "2001"], persons: [:]
+        )
+        XCTAssertEqual(anniversary?.year, 2001)
+        XCTAssertEqual(anniversary?.extra["what"], .string("Boda"))
+
+        // pet: la persona elegida va a extra como id
+        guard case .fields(_, let petFields, _) = catalogModel("pet").config else {
+            return XCTFail("pet debería resolver .fields")
+        }
+        let pet = EventFormModel.fieldDetails(fields: petFields, texts: ["what": "Vacuna"], persons: ["pet": 7])
+        XCTAssertEqual(pet?.extra["what"], .string("Vacuna"))
+        XCTAssertEqual(pet?.extra["pet"], .number(7))
+
+        // ningún campo con valor → nil (la clave details se omite del body)
+        XCTAssertNil(EventFormModel.fieldDetails(fields: petFields, texts: [:], persons: [:]))
+
+        // un number que no parsea viaja como string: la validación lo rechaza con su etiqueta
+        let badCost = EventFormModel.fieldDetails(
+            fields: vacationFields, texts: ["destination": "París", "cost": "caro"], persons: [:]
+        )
+        XCTAssertEqual(badCost?.extra["cost"], .string("caro"))
+        XCTAssertEqual(catalogModel("vacation").validationError(
+            for: draft(title: nil, endDate: "2026-11-20", details: badCost)), "Coste debe ser un número")
+    }
+
+    func testInitialFieldStateFromDetails() {
+        // edición: textos por clave y persona por clave; los números alimentan ambos canales
+        let state = EventFormModel.initialFieldState(details: EventDetails(
+            name: "Ana", person_id: 3, year: 1990,
+            extra: ["destination": .string("París"), "cost": .number(12.5), "pet": .number(7)]
+        ))
+        XCTAssertEqual(state.texts["name"], "Ana")
+        XCTAssertEqual(state.texts["year"], "1990")
+        XCTAssertEqual(state.texts["destination"], "París")
+        XCTAssertEqual(state.texts["cost"], "12.5")
+        XCTAssertEqual(state.persons["person_id"], 3)
+        XCTAssertEqual(state.persons["pet"], 7)
+
+        // sin details (alta) → mapas vacíos
+        let empty = EventFormModel.initialFieldState(details: nil)
+        XCTAssertTrue(empty.texts.isEmpty)
+        XCTAssertTrue(empty.persons.isEmpty)
+    }
+
     // MARK: - Avisos
 
     func testAlarmOptions() {

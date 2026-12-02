@@ -212,16 +212,26 @@ final class CalendarTypesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Nuevo calendario"].waitForExistence(timeout: 12), "No apareció «Nuevo calendario»")
         tap("Nuevo calendario")
 
-        // Selector de tipo en fila (desplegable), no cuadrícula.
-        XCTAssertTrue(el("calendar.type").waitForExistence(timeout: 8), "Falta el selector de tipo")
-        el("calendar.type").tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
-        XCTAssertTrue(el("calendar.type.general").waitForExistence(timeout: 4), "Falta el tipo General")
-        XCTAssertTrue(el("calendar.type.birthday").waitForExistence(timeout: 4), "Falta el tipo Cumpleaños")
+        // Cuadrícula de tarjetas por tipo (T11, 0058): icono y color del catálogo, nombre y una
+        // línea; la tarjeta tocada queda marcada (antes era un desplegable en fila).
+        XCTAssertTrue(el("calendar.type.general").waitForExistence(timeout: 8), "Falta la tarjeta General")
+        XCTAssertTrue(el("calendar.type.birthday").waitForExistence(timeout: 4), "Falta la tarjeta Cumpleaños")
+        if el("calendar.type.vacation").waitForExistence(timeout: 2) {
+            // Tipos sembrados por 0058 (solo si el stack local tiene la migración aplicada).
+            XCTAssertTrue(el("calendar.type.anniversary").exists, "Falta la tarjeta Aniversarios")
+            XCTAssertTrue(el("calendar.type.health").exists, "Falta la tarjeta Salud")
+            XCTAssertTrue(el("calendar.type.school").exists, "Falta la tarjeta Colegio")
+            XCTAssertTrue(el("calendar.type.bills").exists, "Falta la tarjeta Pagos")
+            XCTAssertTrue(el("calendar.type.pet").exists, "Falta la tarjeta Mascota")
+        }
         shot("cal-tipos-06-calendario-tipos")
-        // Cierra el menú tocando el tipo elegido (General).
-        el("calendar.type.general").tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        // Elegir una tarjeta y volver a General sin desplegar nada.
+        if el("calendar.type.vacation").exists {
+            el("calendar.type.vacation").tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            el("calendar.type.general").tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
 
         // Las 3 opciones de compartición.
         XCTAssertTrue(el("calendar.share.home").waitForExistence(timeout: 4), "Falta «Todo el hogar»")
