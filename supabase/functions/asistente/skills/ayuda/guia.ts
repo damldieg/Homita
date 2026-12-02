@@ -192,8 +192,9 @@ export const GUIA: Seccion[] = [
         palabras: ["nuevo calendario", "crear calendario", "anadir calendario", "agregar calendario", "agenda nueva"],
         texto:
             "Calendario › segmento «Calendarios» › «Nuevo calendario». Escribe el Nombre, elige el Color y decide si " +
-            "se ve en Widget y Dashboard. Pulsa «Crear calendario». Un calendario puede ser de un tipo (p. ej. " +
-            "Cumpleaños), con su aviso y repetición por defecto.",
+            "se ve en Widget y Dashboard. Si quieres, elige el tipo en la cuadrícula: muestra los del catálogo " +
+            "(el hogar ya crea uno de Cumpleaños; puede haber más) y cada tipo trae su aviso y repetición por " +
+            "defecto. Pulsa «Crear calendario».",
     },
     {
         id: "tipos-calendario",
@@ -201,13 +202,16 @@ export const GUIA: Seccion[] = [
         palabras: [
             "tipo de calendario", "tipos de calendario", "cumpleanos", "cumpleaños", "repetir", "repeticion", "anual",
             "mensual", "todo el dia", "aviso por defecto", "de quien es", "ano de nacimiento", "quien cumple",
+            "aniversario", "salud", "colegio", "vacaciones", "viaje", "pago", "vencimiento", "mascota",
         ],
         texto:
-            "Un calendario puede ser de un tipo, como «Cumpleaños» (el hogar ya lo crea por defecto). En un " +
-            "calendario de tipo, el evento es de todo el día y se repite según el tipo (un cumpleaños, cada año) " +
-            "con su aviso por defecto, y se pide de quién es (y, si lo dicen, el año de nacimiento). También se " +
-            "puede pedir que un evento se repita cada mes o que no se repita, y marcarlo de todo el día. Puedes " +
-            "pedírselo a Kito: «apunta el cumple de la abuela Carmen el 14 de marzo, nació en 1948».",
+            "Un calendario puede ser de un tipo: los disponibles están en el catálogo de la app (el hogar ya crea " +
+            "uno de Cumpleaños; puede haber más). En un calendario de tipo, el evento trae por defecto si es de " +
+            "todo el día, la repetición y el aviso del tipo, y puede pedir sus propios campos: en Cumpleaños, de " +
+            "quién es y, si lo dicen, el año de nacimiento; otros tipos piden los suyos y en alguno la fecha de " +
+            "fin es obligatoria. Los cumpleaños se los puedes pedir a Kito («apunta el cumple de la abuela " +
+            "Carmen el 14 de marzo, nació en 1948»); los eventos de otros tipos se apuntan en la app. Un evento " +
+            "puede además repetirse cada mes o no repetirse.",
     },
     {
         id: "calendario-editar",
