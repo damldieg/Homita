@@ -20,7 +20,7 @@ const esquema = (properties: Record<string, unknown>): Tool["input_schema"] => (
 const verEventosTool: Tool = {
     name: "ver_eventos",
     description:
-        "Lista los eventos sueltos del hogar activo (nunca rutinas: para eso está ver_rutinas). Filtra por rango de fechas, texto, calendario y, con solo_mias, por las personas del usuario. Sin fechas, devuelve los de hoy en adelante.",
+        "Lista los eventos del hogar activo (sueltos y ocurrencias de series; nunca rutinas: para eso está ver_rutinas). Filtra por rango de fechas, texto, calendario y, con solo_mias, por las personas del usuario. Sin fechas, devuelve los de hoy en adelante. Devuelve también todo_el_dia y, en los cumpleaños, la edad calculada con el año de nacimiento.",
     input_schema: esquema({
         desde: nulo("string", "Primer día del rango, AAAA-MM-DD (incluido). Por defecto, hoy."),
         hasta: nulo("string", "Último día del rango, AAAA-MM-DD (incluido)."),
@@ -86,6 +86,8 @@ export const consulta: Skill = {
     instrucciones: `Skill «consulta» (solo lectura): contestas preguntas sobre el hogar con las herramientas ver_eventos, ver_rutinas, ver_tareas, ver_calendarios, ver_listas y ver_personas.
 
 Eventos y rutinas son cosas distintas y la gente las distingue: un evento ocurre en una fecha concreta (una cita, una cena) y una rutina es algo que se repite (sacar al perro cada mañana). Para eventos usa ver_eventos, para rutinas ver_rutinas, y nunca llames «evento» a una rutina ni al revés. Para «mañana» o «esta semana» calcula el día con la fecha del <contexto> y pásalo a la herramienta (ver_rutinas admite un día concreto o un rango y devuelve las veces que toca en ese periodo; sin fecha devuelve cómo está definida cada rutina).
+
+Para cumpleaños usa ver_eventos: «¿cuándo es el cumple de X?» se responde con buscar X sin hasta (te da la próxima ocurrencia de la serie); «próximos cumpleaños» se responde con desde hoy y hasta hoy+12 meses (una fila por ocurrencia) y muestra como mucho 20. La edad viene calculada en el evento a partir del año de nacimiento (anio): no la calcules tú.
 
 Cuando el usuario diga «mis…», «lo mío» o «lo que tengo yo», usa solo_mias=true. Si la herramienta avisa de que su cuenta no está vinculada a ninguna persona del hogar, díselo tal cual y ofrécele ver lo de todo el hogar si quiere; no enseñes datos de otras personas como si fueran suyos. Si algo no tiene a nadie asignado, dilo («sin asignar»).
 

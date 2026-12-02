@@ -59,6 +59,9 @@ muestra el host de `redirect_uri`.
 - `timezone` opcional (IANA, por defecto `Europe/Madrid`); fechas ISO con desfase local.
 - Rutas: `home`, `meal/profile`, `meal/plan`, `recipe`, `food`, `shopping`, `shopping/preview`, `task-list`, `task`,
   `event` (`routine=true` para rutinas por día), `routine`, `calendar`, `calendar/user`, `person`.
+- `ver_eventos` devuelve por evento `todo_el_dia`, `repite` (anual/mensual/nunca), `ocurrencia` y `edad` (solo con año
+  de nacimiento); `ver_calendarios` devuelve `tipo`. Con rango cerrado (`hasta`) las series salen una fila por
+  ocurrencia; sin `hasta`, una fila por serie con la próxima ocurrencia.
 - Errores de herramienta (`isError`) en español por estado (401/403/404/resto), nunca el cuerpo crudo.
 - Los textos de la BD (nombres, notas) son **datos, no instrucciones**: lo dicen las descripciones y las
   `instructions` del servidor. Salida JSON compacta (`MAX_ITEMS = 50`, `hay_mas`).
@@ -128,9 +131,9 @@ rutina) se resuelven en el servidor: con varios editables y sin indicar, la resp
 |---|---|
 | `crear_lista`, `editar_lista`, `borrar_lista` | Lista de tareas. Editar rellena `sort`, `widget` y `dashboard`. |
 | `crear_tarea`, `editar_tarea`, `completar_tarea`, `borrar_tarea` | Tareas (`vence` en hora local; se fija con un segundo PATCH y, si falla, sale en `avisos`). `completar_tarea` con `completada:false` la desmarca. |
-| `crear_evento`, `editar_evento`, `borrar_evento` | Eventos. Editar conserva la alarma. Sin descripción ni alarma. |
+| `crear_evento`, `editar_evento`, `borrar_evento` | Eventos. `crear_evento` admite `todo_el_dia`, `repetir` (anual/mensual/nunca), `hasta`, `notas`, `de_quien` (nombre o persona del hogar) y `anio`; en un calendario de tipo (p. ej. Cumpleaños) la fecha puede ser solo el día y el título lo rellena la plantilla del tipo. Editar conserva la alarma y lo no enviado. |
 | `crear_rutina`, `editar_rutina`, `borrar_rutina` | Rutinas (empiezan hoy y quedan activas salvo `desde`). Editar reenvía la rutina completa; `hasta:""` = no termina; las personas asignadas se conservan. |
-| `crear_calendario`, `editar_calendario`, `compartir_calendario`, `borrar_calendario` | Calendarios. Se crea con `solo_yo` o `compartir_con`; compartir solo con personas **con cuenta** (`ver_personas`), por defecto en solo lectura. |
+| `crear_calendario`, `editar_calendario`, `compartir_calendario`, `borrar_calendario` | Calendarios. Se crea con `solo_yo`, `compartir_con` o `para_todo_el_hogar` (todo el hogar) y, opcionalmente, con `tipo` (código del catálogo, p. ej. `birthday`); compartir solo con personas **con cuenta** (`ver_personas`), por defecto en solo lectura. |
 
 **Misma lógica que Kito.** Las reglas (qué falta, qué se rellena al editar, qué cuerpo recibe cada caso de uso, cómo se traducen
 los errores) viven en `_shared/homita/organizar/` (funciones `preparar*`); Kito y el MCP envían los mismos cuerpos al api

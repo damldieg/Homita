@@ -9,10 +9,11 @@ import { ejecutar, esquema, herramienta } from "./base.ts";
 const crearCalendario: Tool = herramienta({
     name: "crear_calendario",
     description:
-        "Crea un calendario. Indispensables: nombre y con quién se comparte (compartir_con con personas del hogar que tengan cuenta, o solo_yo = true si es solo para el usuario). Por defecto comparte en solo lectura; puede_editar da permiso de edición. Si falta con quién, pregúntalo.",
+        "Crea un calendario. Indispensables: nombre y con quién se comparte (compartir_con con personas del hogar que tengan cuenta, solo_yo = true si es solo para el usuario, o para_todo_el_hogar = true para todo el hogar). Por defecto comparte en solo lectura; puede_editar da permiso de edición. Opcional: tipo (código del catálogo de tipos, p. ej. 'birthday') y color. Si falta con quién, pregúntalo.",
     input_schema: esquema({
         nombre: { type: "string", description: "Nombre del calendario." },
         solo_yo: { type: "boolean", description: "true si el calendario es solo para el usuario." },
+        para_todo_el_hogar: { type: "boolean", description: "true si el calendario es de todo el hogar (no personas concretas)." },
         compartir_con: {
             type: "array",
             description: "Personas con las que se comparte (ids del contexto).",
@@ -25,6 +26,7 @@ const crearCalendario: Tool = herramienta({
                 required: ["persona_id"],
             },
         },
+        tipo: { type: "string", description: "Tipo del calendario (código del catálogo, p. ej. 'birthday')." },
         color: { type: "string", description: "Color #RRGGBB, solo si lo piden." },
     }, ["nombre"]),
     run: async (input, ctx) => ejecutar(ctx, await prepararCrearCalendario(input, ctx)),

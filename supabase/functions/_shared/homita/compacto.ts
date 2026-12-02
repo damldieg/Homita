@@ -20,6 +20,14 @@ const num = (v: unknown): number | null => {
     return Number.isFinite(n) ? n : null;
 };
 
+const RECURRENCIA: Record<string, string> = { yearly: "anual", monthly: "mensual" };
+
+/** `recurrence` del api → texto en español: 'anual', 'mensual' o 'nunca' (ausente o vacío). */
+const repiteDe = (v: unknown): string => {
+    const s = typeof v === "string" && v !== "" ? v : "";
+    return RECURRENCIA[s] ?? "nunca";
+};
+
 /** Error compacto cuando el api responde con error o con algo que no es lo esperado. */
 export const errorCompacto = (x: unknown): Obj => {
     const codigo = obj(x).error;
@@ -59,6 +67,10 @@ export const compactarEvento = (e: unknown, tz: string): Obj => {
         fin: typeof o.end_date === "string" ? o.end_date : null,
         calendario: nombre(o.calendar_name),
         personas: nombresPersonas(o.persons),
+        todo_el_dia: o.all_day === true,
+        repite: repiteDe(o.recurrence),
+        ocurrencia: typeof o.occurrence_date === "string" ? o.occurrence_date : null,
+        edad: num(o.years),
     };
 };
 
@@ -130,5 +142,11 @@ export const compactarPersona = (p: unknown): Obj => {
 
 export const compactarCalendario = (c: unknown, compartidoCon: string[] | "no disponible"): Obj => {
     const o = obj(c);
-    return { id: o.id, nombre: nombre(o.name), compartido_con: compartidoCon, puedo_editar: o.can_edit === true };
+    return {
+        id: o.id,
+        nombre: nombre(o.name),
+        compartido_con: compartidoCon,
+        puedo_editar: o.can_edit === true,
+        tipo: typeof o.type === "string" ? o.type : null,
+    };
 };

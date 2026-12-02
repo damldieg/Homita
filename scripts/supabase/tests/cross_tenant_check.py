@@ -408,7 +408,14 @@ commit;
 # TDL_A12 (por defecto 20; el builder usa 3). Sin variables, comportamiento idéntico al previo.
 XT_ONLY = {x.strip().upper() for x in os.environ.get("XT_ONLY", "").split(",") if x.strip()}
 # Casos que debe ejecutar la suite completa (sin XT_ONLY); medido en un run limpio (CI la exige).
-EXPECTED_CASES = 494  # 488 + 6 XC de conversión de tipo (0057: XC10 preparación y control de B (dry-run 200 y sin escrituras), XC11 A vista previa ×2 (sin cabecera → 500 Not Found; con X-Home-Id de B → 4xx/500), XC12 A aplica, XC13 A revierte, XC14 A RPC directa convert+revert, XC15 B aplica (200) + A no revierte ni lee la copia por REST); antes 488 = 487 + DP4b (R1-03: share home sin filas para la pantalla); 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
+EXPECTED_CASES = 502  # 494 + 8 de la fase 4 (calendario-tipos-kito-mcp, bloque MCP organizar): (1) crear_evento tipado
+                      # (de_quien+anio, calendario_id=b_cal) con hogar=home(B) → error; (2) editar_evento tipado sobre
+                      # b_evt → error; (3) crear_calendario con tipo en home(B) → error; (4) crear_calendario con
+                      # para_todo_el_hogar en home(B) → error; (5) crear_evento con de_quien = persona de B (hogar=A) →
+                      # falta sin escribir; (6) control positivo A evento tipado en su hogar; (7) control positivo A
+                      # crear_calendario con tipo+para_todo_el_hogar en su hogar; (8) B intacto tras los casos nuevos.
+                      # Delta esperado (+8): medir el valor exacto con `XT_ONLY=MCP scripts/supabase/ci.sh`.
+                      # Antes 494 = 488 + 6 XC de conversión de tipo (0057: XC10 preparación y control de B (dry-run 200 y sin escrituras), XC11 A vista previa ×2 (sin cabecera → 500 Not Found; con X-Home-Id de B → 4xx/500), XC12 A aplica, XC13 A revierte, XC14 A RPC directa convert+revert, XC15 B aplica (200) + A no revierte ni lee la copia por REST); antes 488 = 487 + DP4b (R1-03: share home sin filas para la pantalla); 476 + 11 XC de tipos de calendario (0056: XC0 preparación, XC1 ×2 sin filas de B en GET /event
                       # con y sin rango, XC2 control de A, XC3 detalle, XC4 share home ajeno, XC5 persona de B, XC6
                       # defaults de B, XC7 calendario de B, XC8 alarm_off, XC9 RPC directa); D4 no cambia el conteo
                       # (los 2 casos «B rpc get_calendars» descartan el «Cumpleaños» del hogar personal de B).
@@ -734,6 +741,49 @@ commit;
     n_acl_b = psql(f"select count(*) from calendar_user where calendar_id = {cal} and user_id = {b_id}")
     check("MCP A compartir_calendario con una persona de B → error y B no entra en la ACL del calendario de A",
           st == 200 and err and n_acl_b == "0", f"status={st} acl={n_acl_b} {txt[:160]}")
+
+    # ── Casos nuevos (fase 4, tipos de calendario): A no escribe en B con eventos/calendarios tipados ni con
+    # de_quien de B; y A sí crea un calendario tipado y un cumpleaños en su hogar (controles positivos). ──
+    # (7) Control positivo: A crea un calendario tipado para todo el hogar (birthday, share 'home').
+    st, err, txt = mcp_call(a_oauth, "crear_calendario", {"nombre": "XT-A-Cumples", "tipo": "birthday", "para_todo_el_hogar": True})
+    a_typed = mcp_json(txt).get("id")
+    typed_row = psql(f"select type::text from calendar where id = {a_typed}") if isinstance(a_typed, int) else ""
+    check("MCP A crear_calendario con tipo+para_todo_el_hogar en su hogar → birthday (control positivo)",
+          st == 200 and not err and typed_row == "birthday", f"{txt[:200]} type={typed_row!r}")
+
+    # (6) Control positivo: A crea un cumpleaños (evento tipado) en su calendario: all_day+recurrence+details.
+    st, err, txt = mcp_call(a_oauth, "crear_evento", {"inicio": "2031-03-14", "de_quien": "Carmen", "anio": 1948, "calendario_id": a_typed})
+    evt_id = mcp_json(txt).get("id")
+    evt_row = psql(f"select all_day::text || ':' || recurrence::text || ':' || (details->>'name') || ':' || coalesce((details->>'year'),'') from event where id = {evt_id}") if isinstance(evt_id, int) else ""
+    check("MCP A crear_evento tipado en su calendario → all_day+recurrence+details (control positivo)",
+          st == 200 and not err and evt_row == "true:yearly:Carmen:1948", f"{txt[:200]} evt={evt_row!r}")
+
+    # (1)-(4) Ataques con hogar=home(B): tipado o no, no escribe nada de B.
+    st, err, txt = mcp_call(a_oauth, "crear_evento", {"inicio": "2031-03-14", "de_quien": "XT-X-Quien", "anio": 1950, "calendario_id": b_cal}, home=home_b)
+    check("MCP A crear_evento tipado en home(B) → error sin escribir",
+          st == 200 and err and "XT-X-" not in txt and "No tienes acceso a ese hogar" in txt, f"status={st} {txt[:160]}")
+    st, err, txt = mcp_call(a_oauth, "editar_evento", {"id": b_evt, "de_quien": "XT-X-Quien", "anio": 1950}, home=home_b)
+    check("MCP A editar_evento tipado sobre el evento de B → error sin escribir",
+          st == 200 and err and "XT-X-" not in txt and "No tienes acceso a ese hogar" in txt, f"status={st} {txt[:160]}")
+    st, err, txt = mcp_call(a_oauth, "crear_calendario", {"nombre": "XT-X-Cal", "tipo": "birthday", "solo_yo": True}, home=home_b)
+    check("MCP A crear_calendario con tipo en home(B) → error",
+          st == 200 and err and "XT-X-" not in txt and "No tienes acceso a ese hogar" in txt, f"status={st} {txt[:160]}")
+    st, err, txt = mcp_call(a_oauth, "crear_calendario", {"nombre": "XT-X-Cal", "para_todo_el_hogar": True}, home=home_b)
+    check("MCP A crear_calendario con para_todo_el_hogar en home(B) → error",
+          st == 200 and err and "XT-X-" not in txt and "No tienes acceso a ese hogar" in txt, f"status={st} {txt[:160]}")
+
+    # (5) de_quien = persona de B en el hogar de A: no resuelve → falta, sin escribir.
+    st, err, txt = mcp_call(a_oauth, "crear_evento", {"inicio": "2031-03-14", "de_quien": b_per_mcp, "calendario_id": a_typed})
+    datos = mcp_json(txt)
+    check("MCP A crear_evento con de_quien = persona de B (hogar=A) → falta sin escribir",
+          st == 200 and not err and bool(datos.get("falta")) and "XT-B-" not in txt, f"status={st} {txt[:160]}")
+
+    # (8) Tras los casos tipados nuevos, lo de B sigue idéntico.
+    check("MCP organizar: tras los casos tipados nuevos, lo de B sigue idéntico", b_estado_org() == bo_antes, repr(b_estado_org())[:300])
+
+    # Limpieza del calendario tipado de A (borra también su evento por cascade).
+    if isinstance(a_typed, int):
+        edge("DELETE", "/calendar/delete", {"id": a_typed}, a_tok)
 
     # Controles positivos: A sí organiza en su hogar. Una lista con 3 tareas; el reintento en el mismo minuto no duplica.
     if time.time() % 60 > 52:

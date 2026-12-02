@@ -137,7 +137,9 @@ export const GUIA: Seccion[] = [
         texto:
             "Calendario › segmento «Eventos» › «Nuevo evento» (o Inicio › «+» › Evento). Escribe el Título, la Fecha y " +
             "hora, y si dura varios días activa «Fecha de fin». Elige el Calendario, el Aviso (Sin aviso, Justo antes o " +
-            "10 a 60 min antes) y las Personas. Pulsa «Crear evento». Hace falta tener al menos un calendario.",
+            "10 a 60 min antes) y las Personas. Pulsa «Crear evento». En un calendario de tipo (p. ej. Cumpleaños) el " +
+            "evento es de todo el día, se repite según el tipo y pide de quién es en vez del título. Hace falta tener " +
+            "al menos un calendario.",
     },
     {
         id: "evento-editar",
@@ -190,7 +192,22 @@ export const GUIA: Seccion[] = [
         palabras: ["nuevo calendario", "crear calendario", "anadir calendario", "agregar calendario", "agenda nueva"],
         texto:
             "Calendario › segmento «Calendarios» › «Nuevo calendario». Escribe el Nombre, elige el Color y decide si " +
-            "se ve en Widget y Dashboard. Pulsa «Crear calendario».",
+            "se ve en Widget y Dashboard. Pulsa «Crear calendario». Un calendario puede ser de un tipo (p. ej. " +
+            "Cumpleaños), con su aviso y repetición por defecto.",
+    },
+    {
+        id: "tipos-calendario",
+        titulo: "Tipos de calendario, repetición y aviso por defecto",
+        palabras: [
+            "tipo de calendario", "tipos de calendario", "cumpleanos", "cumpleaños", "repetir", "repeticion", "anual",
+            "mensual", "todo el dia", "aviso por defecto", "de quien es", "ano de nacimiento", "quien cumple",
+        ],
+        texto:
+            "Un calendario puede ser de un tipo, como «Cumpleaños» (el hogar ya lo crea por defecto). En un " +
+            "calendario de tipo, el evento es de todo el día y se repite según el tipo (un cumpleaños, cada año) " +
+            "con su aviso por defecto, y se pide de quién es (y, si lo dicen, el año de nacimiento). También se " +
+            "puede pedir que un evento se repita cada mes o que no se repita, y marcarlo de todo el día. Puedes " +
+            "pedírselo a Kito: «apunta el cumple de la abuela Carmen el 14 de marzo, nació en 1948».",
     },
     {
         id: "calendario-editar",

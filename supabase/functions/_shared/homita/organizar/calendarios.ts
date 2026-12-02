@@ -4,6 +4,7 @@
 // persona del hogar con `PATCH /calendar/user` (0029: agrega a la cuenta vinculada a esa persona, sin email): la
 // persona debe tener cuenta en Homita. Por defecto el permiso es solo lectura.
 import { booleano, entero, falta, filaPorId, filas, lista, objeto, texto, YA_NO_EXISTE } from "./argumentos.ts";
+import { catalogoDe } from "./catalogo.ts";
 import { fraseEdicion } from "./frases.ts";
 import { COLOR_DEFECTO, COLOR_RE, ERROR_COLOR } from "./listas.ts";
 import { listo } from "./tipos.ts";
@@ -30,14 +31,30 @@ export const personaConCuenta = (
 export const prepararCrearCalendario = async (input: Input, c: OrgCtx): Promise<Preparacion> => {
     const nombre = texto(input, "nombre");
     const soloYo = booleano(input, "solo_yo") === true;
-    const compartir = lista(input, "compartir_con") ?? [];
-    const faltan = [nombre ? "" : "nombre", soloYo || compartir.length > 0 ? "" : "con quién se comparte (o solo para ti)"].filter((x) => x);
+    const paraTodoElHogar = booleano(input, "para_todo_el_hogar") === true;
+    // `para_todo_el_hogar` gana: share:'home' no resuelve personas (nunca compartir_con).
+    const compartir = paraTodoElHogar ? [] : (lista(input, "compartir_con") ?? []);
+    const faltan = [
+        nombre ? "" : "nombre",
+        soloYo || paraTodoElHogar || compartir.length > 0 ? "" : "con quién se comparte (o solo para ti o para todo el hogar)",
+    ].filter((x) => x);
     if (faltan.length) return listo(falta(faltan));
     const color = texto(input, "color");
     if (color !== undefined && !COLOR_RE.test(color)) return listo(ERROR_COLOR);
 
+    // `tipo` (código del catálogo, lista cerrada): si viene, debe existir; si no, `falta` con el catálogo.
+    const tipoPedido = texto(input, "tipo");
+    let tipo: string | undefined;
+    if (tipoPedido !== undefined) {
+        const catalogo = await catalogoDe(c);
+        if (catalogo === null) return listo({ ok: false, error: "No he podido leer los tipos de calendario ahora mismo." });
+        const fila = catalogo.find((t) => t.code === tipoPedido);
+        if (!fila) return listo(falta(["tipo"], { opciones: catalogo.map((t) => ({ code: t.code, nombre: t.name })) }));
+        tipo = fila.code;
+    }
+
     const destinos: Obj[] = [];
-    if (!soloYo) {
+    if (!soloYo && !paraTodoElHogar) {
         const todas = await filas(c.leer, "person");
         if (todas === null) return listo({ ok: false, error: "No he podido leer las personas del hogar ahora mismo." });
         const sinCuenta: string[] = [];
@@ -56,12 +73,21 @@ export const prepararCrearCalendario = async (input: Input, c: OrgCtx): Promise<
             });
         }
     }
-    const args: Obj = { name: nombre, color: color ?? COLOR_DEFECTO, compartir: destinos };
+    // Color: el del usuario; sin él y con `tipo`, se omite (el api usa el color del tipo); sin tipo, el morado.
+    const colorArg = color ?? (tipo === undefined ? COLOR_DEFECTO : undefined);
+    const args: Obj = { name: nombre, compartir: destinos };
+    if (colorArg !== undefined) args.color = colorArg;
+    if (tipo !== undefined) args.type = tipo;
+    if (paraTodoElHogar) args.share = "home";
     const compartido = destinos.map((d) => `${d.nombre} (${d.can_edit ? "puede editar" : "solo lectura"})`);
+    const destinoTexto = paraTodoElHogar ? "todo el hogar" : (compartido.length ? compartido : "solo contigo");
+    const fraseDestino = paraTodoElHogar
+        ? " para todo el hogar"
+        : (compartido.length ? ` compartido con ${compartido.join(", ")}` : " solo para ti");
     return {
         accion: { op: "crear_calendario", args, nombre },
-        frase: `Creo el calendario «${nombre}»${compartido.length ? ` compartido con ${compartido.join(", ")}` : " solo para ti"}`,
-        extra: { compartido_con: compartido.length ? compartido : "solo contigo", color: args.color },
+        frase: `Creo el calendario «${nombre}»${fraseDestino}`,
+        extra: { compartido_con: destinoTexto, ...(colorArg !== undefined ? { color: colorArg } : {}) },
     };
 };
 

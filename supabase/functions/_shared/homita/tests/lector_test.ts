@@ -25,38 +25,39 @@ const conRed = async <T>(responder: (url: string) => Response, fn: (llamadas: Ll
 
 const ok = (url: string): Response => new Response(url.includes("app_user") ? '[{"id":1}]' : "[]");
 
-// ruta -> [parámetros, RPC final del caso de uso]
+// ruta -> [parámetros, sufijo de URL del caso de uso (RPC o tabla)]
 const RUTAS: Record<string, [Record<string, string>, string]> = {
-    "event": [{}, "get_events"],
-    "routine": [{}, "get_routines"],
-    "task": [{}, "get_tasks"],
-    "task-list": [{}, "get_task_lists"],
-    "person": [{}, "get_persons"],
-    "calendar": [{}, "get_calendars"],
-    "calendar/user": [{ calendar_id: "3" }, "get_calendar_users"],
-    "home": [{}, "get_homes"],
-    "meal/profile": [{}, "get_meal_profile"],
-    "meal/plan": [{ week_start: "2026-11-23" }, "get_meal_plan"],
-    "meal/plan/check": [{ plan_id: "1" }, "check_meal_plan"],
-    "recipe": [{}, "list_recipes"],
-    "recipe/detail": [{ id: "4" }, "get_recipe"],
-    "food": [{ q: "pan" }, "search_food"],
-    "shopping": [{}, "list_shopping"],
-    "shopping/preview": [{ plan_id: "2" }, "preview_meal_shopping"],
+    "event": [{}, "/rest/v1/rpc/get_events"],
+    "routine": [{}, "/rest/v1/rpc/get_routines"],
+    "task": [{}, "/rest/v1/rpc/get_tasks"],
+    "task-list": [{}, "/rest/v1/rpc/get_task_lists"],
+    "person": [{}, "/rest/v1/rpc/get_persons"],
+    "calendar": [{}, "/rest/v1/rpc/get_calendars"],
+    "calendar/user": [{ calendar_id: "3" }, "/rest/v1/rpc/get_calendar_users"],
+    "calendar/type": [{}, "/rest/v1/calendar_type?select=code,name,icon,color,defaults,fields,sort&order=sort.asc"],
+    "home": [{}, "/rest/v1/rpc/get_homes"],
+    "meal/profile": [{}, "/rest/v1/rpc/get_meal_profile"],
+    "meal/plan": [{ week_start: "2026-11-23" }, "/rest/v1/rpc/get_meal_plan"],
+    "meal/plan/check": [{ plan_id: "1" }, "/rest/v1/rpc/check_meal_plan"],
+    "recipe": [{}, "/rest/v1/rpc/list_recipes"],
+    "recipe/detail": [{ id: "4" }, "/rest/v1/rpc/get_recipe"],
+    "food": [{ q: "pan" }, "/rest/v1/rpc/search_food"],
+    "shopping": [{}, "/rest/v1/rpc/list_shopping"],
+    "shopping/preview": [{ plan_id: "2" }, "/rest/v1/rpc/preview_meal_shopping"],
 };
 
 Deno.test("la lista de rutas del lector es la de Kito más la compra", () => {
     assertEquals([...RUTAS_KITO, ...RUTAS_COMPRA].sort(), Object.keys(RUTAS).sort());
 });
 
-for (const [ruta, [params, rpc]] of Object.entries(RUTAS)) {
-    Deno.test(`leerRuta ${ruta}: llama a ${rpc} con el JWT del usuario`, async () => {
+for (const [ruta, [params, destino]] of Object.entries(RUTAS)) {
+    Deno.test(`leerRuta ${ruta}: llama a ${destino} con el JWT del usuario`, async () => {
         await conRed(ok, async (llamadas) => {
             const r = await leerRuta(ruta, params, "JWT-USUARIO", "uid-1", "Europe/Madrid");
             assertEquals(r.ok, true);
             assertEquals(r.status, 200);
             const ultima = llamadas[llamadas.length - 1];
-            assert(ultima.url.endsWith(`/rest/v1/rpc/${rpc}`), `${ruta}: ${ultima.url}`);
+            assert(ultima.url.endsWith(destino), `${ruta}: ${ultima.url}`);
             assertEquals(ultima.auth, "Bearer JWT-USUARIO");
         });
     });

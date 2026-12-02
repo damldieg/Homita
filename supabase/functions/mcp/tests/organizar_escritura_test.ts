@@ -115,7 +115,7 @@ Deno.test("rutinas: semanal sin días → falta; editar reenvía el objeto compl
 
 Deno.test("calendarios: sin con quién → falta; sin cuenta → error y no se crea nada; fallo del PATCH → aviso", async () => {
     const m = mundo();
-    assertEquals((await llamar(m, "crear_calendario", { nombre: "F" })).datos, { falta: ["con quién se comparte (o solo para ti)"] });
+    assertEquals((await llamar(m, "crear_calendario", { nombre: "F" })).datos, { falta: ["con quién se comparte (o solo para ti o para todo el hogar)"] });
     const sin = await llamar(m, "crear_calendario", { nombre: "F", compartir_con: [{ persona_id: 21 }] });
     assertEquals([sin.isError, sin.datos.sin_cuenta], [true, ["Pedro"]]);
     assertEquals(escrituras(m), []);

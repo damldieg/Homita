@@ -58,6 +58,14 @@ export const detalle = async (c: OrgCtx, ruta: string, id: number): Promise<Obj 
     throw new ErrorLectura(traducir(r.status, r.error));
 };
 
+/** Fila resuelta de un destino: además de id/nombre, el `type` y `defaults` del calendario (si el api los trae). */
+const destino = (x: Obj, id: number): { id: number; nombre: string; type?: unknown; defaults?: Obj } => ({
+    id,
+    nombre: String(x.name),
+    ...(x.type !== undefined ? { type: x.type } : {}),
+    ...(x.defaults !== undefined ? { defaults: x.defaults as Obj } : {}),
+});
+
 /**
  * Elemento de destino (lista, calendario) de un alta: el indicado o, si solo hay uno donde se pueda escribir,
  * ese. Con varios y sin indicar, `falta` lleva las opciones para preguntar al usuario.
@@ -67,15 +75,15 @@ export const resolverDestino = async (
     ruta: string,
     singular: string,
     id: number | undefined,
-): Promise<{ id: number; nombre: string } | { falta: Obj } | { error: string }> => {
+): Promise<{ id: number; nombre: string; type?: unknown; defaults?: Obj } | { falta: Obj } | { error: string }> => {
     const todas = await filas(c.leer, ruta);
     if (todas === null) return { error: `No he podido leer tus ${singular}s ahora mismo.` };
     if (id !== undefined) {
         const x = todas.find((f) => Number(f.id) === id);
-        return x ? { id, nombre: String(x.name) } : { error: "Ya no existe." };
+        return x ? destino(x, id) : { error: "Ya no existe." };
     }
     const editables = todas.filter((f) => f.can_edit !== false);
     if (editables.length === 0) return { error: `No tienes ningún ${singular} donde puedas escribir.` };
-    if (editables.length === 1) return { id: Number(editables[0].id), nombre: String(editables[0].name) };
+    if (editables.length === 1) return destino(editables[0], Number(editables[0].id));
     return { falta: falta([singular], { opciones: editables.map((f) => ({ id: f.id, nombre: f.name })) }) };
 };

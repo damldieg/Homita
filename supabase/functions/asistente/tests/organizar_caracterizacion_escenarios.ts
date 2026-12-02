@@ -41,6 +41,25 @@ const RUTINA = {
 const DETALLES: Respuestas = {
     "GET task/detail": ok(TAREA), "GET event/detail": ok(EVENTO), "GET routine/detail": ok(RUTINA),
 };
+// Fase 04 (tipos de calendario): catálogo de Cumpleaños (0056), calendario tipado y evento tipado para los
+// escenarios nuevos. El catálogo se lee por `calendar/type` (RLS), igual que en producción.
+const CATALOGO = [
+    {
+        code: "birthday",
+        name: "Cumpleaños",
+        defaults: { recurrence: "yearly", all_day: true, alarm: 0, title_template: "Cumpleaños de {name}" },
+        fields: [
+            { key: "name", type: "text", required: true, max: 100 },
+            { key: "person_id", type: "person", required: false },
+            { key: "year", type: "year", required: false },
+        ],
+    },
+];
+const CUMPLE = { id: 12, name: "Cumpleaños", color: "#E91E63", widget: 1, dashboard: 0, can_edit: true, type: "birthday", defaults: {} };
+const EVENTO_CUMPLE = {
+    id: 7, title: "Cumpleaños de Carmen", date_at: "2026-03-14 00:00:00", end_date: null, alarm: 0, person_ids: [],
+    calendar_type: "birthday", details: { name: "Carmen", year: 1948 }, recurrence: "yearly", all_day: true,
+};
 
 export interface Escenario {
     nombre: string;
@@ -152,6 +171,17 @@ export const ESCENARIOS: Escenario[] = [
     { nombre: "editar_calendario inexistente", herramienta: "editar_calendario", input: { id: 99, nombre: "X" }, leer: { calendar: CALENDARIOS } },
     { nombre: "borrar_calendario", herramienta: "borrar_calendario", input: { id: 10 }, leer: { calendar: CALENDARIOS } },
     { nombre: "borrar_calendario inexistente", herramienta: "borrar_calendario", input: { id: 99 }, leer: { calendar: CALENDARIOS } },
+    // — fase 04: tipos de calendario (cumpleaños, tipo y para_todo_el_hogar) —
+    { nombre: "crear_evento cumpleaños", herramienta: "crear_evento", input: { inicio: "2026-03-14", de_quien: "Carmen", anio: 1948 }, leer: { calendar: [CUMPLE], "calendar/type": CATALOGO } },
+    { nombre: "crear_evento cumpleaños sin de_quien", herramienta: "crear_evento", input: { inicio: "2026-03-14", anio: 1948 }, leer: { calendar: [CUMPLE], "calendar/type": CATALOGO } },
+    { nombre: "crear_evento cumpleaños de_quien persona del hogar", herramienta: "crear_evento", input: { inicio: "2026-03-14", de_quien: 20, anio: 1960 }, leer: { calendar: [CUMPLE], "calendar/type": CATALOGO, person: [{ id: 20, name: "Carmen", home_id: 7, app_user_id: null }] } },
+    { nombre: "crear_evento cumpleaños de_quien fuera del hogar", herramienta: "crear_evento", input: { inicio: "2026-03-14", de_quien: 20 }, leer: { calendar: [CUMPLE], "calendar/type": CATALOGO, person: [{ id: 20, name: "Lucía", home_id: 8 }] } },
+    { nombre: "editar_evento cumpleaños de_quien", herramienta: "editar_evento", input: { id: 7, de_quien: "Carmen García" }, leer: { "calendar/type": CATALOGO }, resp: { "GET event/detail": ok(EVENTO_CUMPLE) } },
+    { nombre: "editar_evento cumpleaños anio", herramienta: "editar_evento", input: { id: 7, anio: 1950 }, leer: { "calendar/type": CATALOGO }, resp: { "GET event/detail": ok(EVENTO_CUMPLE) } },
+    { nombre: "crear_calendario con tipo", herramienta: "crear_calendario", input: { nombre: "Cumples", solo_yo: true, tipo: "birthday" }, leer: { "calendar/type": CATALOGO } },
+    { nombre: "crear_calendario para todo el hogar", herramienta: "crear_calendario", input: { nombre: "Salud", para_todo_el_hogar: true } },
+    { nombre: "crear_calendario tipo y todo el hogar", herramienta: "crear_calendario", input: { nombre: "Cumples", para_todo_el_hogar: true, tipo: "birthday" }, leer: { "calendar/type": CATALOGO } },
+    { nombre: "crear_calendario tipo inexistente", herramienta: "crear_calendario", input: { nombre: "X", solo_yo: true, tipo: "salud" }, leer: { "calendar/type": CATALOGO } },
 ];
 
 type Obj = Record<string, unknown>;
