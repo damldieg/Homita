@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dld.homita.dashboard.data.Event
 import com.dld.homita.dashboard.data.Person
+import com.dld.homita.dashboard.data.birthdayLabel
+import com.dld.homita.dashboard.data.isBirthday
 import com.dld.homita.dashboard.ui.theme.Palette
 import com.dld.homita.dashboard.ui.theme.Type
 import java.time.LocalDate
@@ -353,6 +358,26 @@ fun PersonChips(persons: List<Person>?, modifier: Modifier = Modifier) {
                 Dot(color, 12)
                 Text(person.name, style = Type.Small.copy(color = Palette.Ink, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+/**
+ * Tipo de evento especial: para cumpleaños, el icono de tarta y, si se conoce la edad, «Cumple N». No pinta nada
+ * para el resto de tipos. [tint] permite adaptarlo a superficies claras u oscuras (p. ej. blanco sobre la tarjeta
+ * coloreada de «Lo siguiente»).
+ */
+@Composable
+fun EventTypeBadge(event: Event, modifier: Modifier = Modifier, tint: Color = Palette.Accent) {
+    if (!event.isBirthday()) return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+    ) {
+        Icon(Icons.Outlined.Cake, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        event.birthdayLabel()?.let { label ->
+            Text(label, style = Type.Small.copy(color = tint, fontWeight = FontWeight.SemiBold), maxLines = 1)
         }
     }
 }

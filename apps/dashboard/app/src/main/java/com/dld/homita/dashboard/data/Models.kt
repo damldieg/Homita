@@ -18,7 +18,13 @@ data class SessionResponse(val token: String?, val refresh_token: String?)
 
 data class Person(val id: Int, val name: String, val color: String)
 
-/** Evento o sesión de rutina (`routine_id` no nulo). `date_at` es hora local flotante. */
+/**
+ * Evento o sesión de rutina (`routine_id` no nulo). `date_at` es hora local flotante.
+ *
+ * La identidad de una ocurrencia es `id` + `occurrence_date` (nunca solo `id`): varias ocurrencias de una misma
+ * serie comparten `id` y son eventos distintos. Esa clave (`id + occurrence_date`, o `id + date_at`) es la que
+ * debe usarse en cualquier dedup/caché por evento futura (R1-04).
+ */
 data class Event(
     val id: Int,
     val calendar_id: Int,
@@ -29,7 +35,15 @@ data class Event(
     val routine_id: Int? = null,
     val persons: List<Person>? = null,
     /** Último día (inclusive, `yyyy-MM-dd`) de un evento de varios días; nulo = un solo día. */
-    val end_date: String? = null
+    val end_date: String? = null,
+    /** Evento de todo el día (sin hora). Gson lo deja null si falta (caché antigua): leer con `== true`. */
+    val all_day: Boolean? = null,
+    /** Fecha de la ocurrencia (`yyyy-MM-dd`) en series; null en eventos sueltos. */
+    val occurrence_date: String? = null,
+    /** Edad que se cumple (series `yearly`); null si no aplica o falta. */
+    val years: Int? = null,
+    /** Tipo de calendario (p. ej. `general`/`birthday`). */
+    val calendar_type: String? = null
 ) {
     val at: LocalDateTime get() = LocalDateTime.parse(date_at, SQL_DATE_TIME)
 
