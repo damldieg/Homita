@@ -35,6 +35,7 @@ import com.dld.homita.dashboard.R
 import com.dld.homita.dashboard.UiState
 import com.dld.homita.dashboard.data.Event
 import com.dld.homita.dashboard.data.RoutineSummary
+import com.dld.homita.dashboard.data.timeLabel
 import com.dld.homita.dashboard.ui.theme.Palette
 import com.dld.homita.dashboard.ui.theme.Type
 import kotlinx.coroutines.launch
@@ -154,7 +155,7 @@ private fun DayCard(date: LocalDate, state: UiState, events: List<Event>, sessio
         Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { Hairline() }
 
         Column(Modifier.weight(1f).fadingScroll(rememberScrollState(), edge = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            events.forEach { WeekEvent(it, past = it.at.isBefore(state.now)) }
+            events.forEach { WeekEvent(it, past = it.all_day != true && it.at.isBefore(state.now)) }
         }
 
         // Las rutinas del día, en una caja abajo: hora, color de cada persona y nombre, que sigue en la línea de debajo
@@ -199,8 +200,11 @@ private fun WeekEvent(event: Event, past: Boolean) {
     Row(Modifier.fillMaxWidth().alpha(if (past) 0.6f else 1f)) {
         Box(Modifier.width(5.dp).height(56.dp).background(parseColor(event.calendar_color), RoundedCornerShape(3.dp)))
         Column(Modifier.padding(start = 10.dp)) {
-            Text(event.at.format(HourMinute), style = Type.Small.copy(color = Palette.InkMuted))
-            Text(event.title, style = Type.Small.copy(color = Palette.Ink), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(event.timeLabel(), style = Type.Small.copy(color = Palette.InkMuted))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(event.title, style = Type.Small.copy(color = Palette.Ink), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                EventTypeBadge(event, Modifier.padding(start = 8.dp))
+            }
             PersonInitials(event.persons, Modifier.padding(top = 4.dp), size = 26)
         }
     }

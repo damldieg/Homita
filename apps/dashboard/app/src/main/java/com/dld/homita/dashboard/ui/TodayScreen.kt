@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +68,7 @@ import com.dld.homita.dashboard.data.group
 import com.dld.homita.dashboard.data.isDone
 import com.dld.homita.dashboard.data.partitionEvents
 import com.dld.homita.dashboard.data.priorityValue
+import com.dld.homita.dashboard.data.timeLabel
 import com.dld.homita.dashboard.data.upcomingWindowEvents
 import com.dld.homita.dashboard.ui.theme.Palette
 import com.dld.homita.dashboard.ui.theme.Type
@@ -259,7 +261,10 @@ private fun nextUp(state: UiState): Event? {
 private fun NextCard(event: Event, now: LocalDateTime, modifier: Modifier = Modifier) {
     val color = parseColor(event.calendar_color, Palette.Accent)
     val who = event.persons.orEmpty().joinToString(", ") { it.name }
-    val whenLabel = "${relativeDay(event.at.toLocalDate(), now.toLocalDate())} ${event.at.format(HourMinute)}".uppercase(Spanish)
+    val whenLabel = listOfNotNull(
+        relativeDay(event.at.toLocalDate(), now.toLocalDate()),
+        event.at.format(HourMinute).takeIf { event.all_day != true }
+    ).joinToString(" ").uppercase(Spanish)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -274,14 +279,19 @@ private fun NextCard(event: Event, now: LocalDateTime, modifier: Modifier = Modi
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(event.title, style = Type.Large.copy(color = Color.White, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(event.title, style = Type.Large.copy(color = Color.White, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                EventTypeBadge(event, tint = Color.White, modifier = Modifier.padding(start = 12.dp))
+            }
         }
-        Text(
-            countdown(now, event.at) ?: relativeBadge(now, event.at),
-            style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            modifier = Modifier.padding(start = 16.dp)
-        )
+        if (event.all_day != true) {
+            Text(
+                countdown(now, event.at) ?: relativeBadge(now, event.at),
+                style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                modifier = Modifier.padding(start = 16.dp)
+            )
+        }
     }
 }
 
@@ -297,7 +307,7 @@ private fun AgendaCard(state: UiState, lastTouch: Long, modifier: Modifier) {
     val today = now.toLocalDate()
     val parts = partitionEvents(state.shownContent?.events.orEmpty(), now, nextUp(state))
     val todays = parts.upcoming.filter { it.at.toLocalDate() == today }
-    val remaining = todays.count { !it.at.isBefore(now) } + parts.ongoing.size
+    val remaining = todays.count { it.all_day == true || !it.at.isBefore(now) } + parts.ongoing.size
     Card(modifier) {
         CardHeader("Hoy", Icons.Outlined.Event, Palette.Rain, count = remaining)
         if (parts.ongoing.isNotEmpty()) OngoingBlock(parts.ongoing)
@@ -330,7 +340,7 @@ private fun OngoingBlock(events: List<Event>) {
 
 @Composable
 private fun EventRow(event: Event, now: LocalDateTime, ongoing: Boolean = false) {
-    val past = !ongoing && event.at.isBefore(now)
+    val past = !ongoing && event.all_day != true && event.at.isBefore(now)
     val color = if (past) Palette.Line else parseColor(event.calendar_color)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Box(Modifier.width(7.dp).fillMaxHeight().background(color))
@@ -338,12 +348,12 @@ private fun EventRow(event: Event, now: LocalDateTime, ongoing: Boolean = false)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (ongoing) "${event.at.toLocalDate().shortLabel()} → ${event.endDay?.shortLabel().orEmpty()}"
-                    else event.at.format(HourMinute),
+                    else event.timeLabel(),
                     style = Type.Small.copy(color = if (past) Palette.InkMuted else Palette.Ink, fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )
-                if (!past && !ongoing) {
+                if (!past && !ongoing && event.all_day != true) {
                     Text(
                         relativeBadge(now, event.at),
                         style = Type.Small.copy(color = Palette.InkSoft, fontWeight = FontWeight.SemiBold),
@@ -360,6 +370,7 @@ private fun EventRow(event: Event, now: LocalDateTime, ongoing: Boolean = false)
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                EventTypeBadge(event, Modifier.padding(start = 12.dp))
                 if (!past) PersonPills(event.persons, Modifier.padding(start = 12.dp))
             }
         }
@@ -433,13 +444,16 @@ private fun UpcomingDaysCard(state: UiState, lastTouch: Long, modifier: Modifier
                 if (firstOfDay.any { it === event }) SectionLabel(event.at.toLocalDate().shortLabel(), Modifier.padding(top = 16.dp, bottom = 4.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text(
-                        event.at.format(HourMinute),
+                        event.timeLabel(),
                         style = Type.Small.copy(color = Palette.InkSoft, fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
-                        modifier = Modifier.width(78.dp).padding(top = 4.dp)
+                        modifier = Modifier.widthIn(min = 78.dp).padding(top = 4.dp)
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(event.title, style = Type.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(event.title, style = Type.Body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            EventTypeBadge(event, Modifier.padding(start = 12.dp))
+                        }
                         PersonPills(event.persons)
                     }
                 }
