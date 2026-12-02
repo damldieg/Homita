@@ -19,10 +19,12 @@ export interface FilaTipo {
 export const esTipo = (tipo: unknown): boolean =>
     typeof tipo === "string" && tipo !== "" && tipo !== "general";
 
-/** Claves obligatorias de los `fields` del tipo (p. ej. birthday → `["name"]`). */
+/** Claves obligatorias de los `fields` del tipo (p. ej. birthday → `["name"]`). El marcador `end_date`
+ *  (fin por tipo, 0058) no es un detail: se excluye siempre, aunque trajera `required` heredado. */
 export const camposRequeridos = (tipo: FilaTipo | undefined): string[] =>
     (tipo?.fields ?? [])
-        .filter((f): f is Obj => f !== null && typeof f === "object" && f.required === true)
+        .filter((f): f is Obj =>
+            f !== null && typeof f === "object" && f.required === true && f.type !== "end_date")
         .map((f) => String(f.key));
 
 /** Defaults efectivos: los del catálogo con los del calendario encima (espejo de `fn_calendar_defaults`). */
@@ -39,16 +41,29 @@ export const repetirA = (repetir: unknown): "yearly" | "monthly" | "" | undefine
     return undefined;
 };
 
-/** Título desde la plantilla del tipo: `{clave}` → `details.clave` (texto, número o booleano; si no, '').
- *  Resultado vacío → `null` (espejo de `fn_render_event_title`). */
-export const renderTitulo = (template: string | null | undefined, details: Obj): string | null => {
+/** Tipos del catálogo como lista `code: nombre` (p. ej. `birthday: Cumpleaños`); vacío si no hay catálogo. */
+export const descripcionTipos = (catalogo: FilaTipo[] | null | undefined): string =>
+    (catalogo ?? []).map((t) => `${t.code}: ${String(t.name ?? t.code)}`).join(", ");
+
+/** Título desde la plantilla del tipo: `{clave}` → `details.clave` (texto, número o booleano; si no, '') y,
+ *  desde 0058, `{clave.name}` → nombre de la persona `details.clave` (si es un id; `nombres` lo resuelve y
+ *  sin él queda ''). Resultado vacío → `null` (espejo de `fn_render_event_title`). */
+export const renderTitulo = (
+    template: string | null | undefined,
+    details: Obj,
+    nombres?: Record<string, string>,
+): string | null => {
     if (template === null || template === undefined) return null;
-    const claves = new Set([...template.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]));
     let out = template;
-    for (const clave of claves) {
+    for (const clave of new Set([...template.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]))) {
         const v = details[clave];
         const rep = typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : "";
         out = out.split(`{${clave}}`).join(rep);
+    }
+    for (const clave of new Set([...template.matchAll(/\{([A-Za-z0-9_]+)\.name\}/g)].map((m) => m[1]))) {
+        const v = details[clave];
+        const rep = typeof v === "number" ? (nombres?.[String(v)] ?? "") : "";
+        out = out.split(`{${clave}.name}`).join(rep);
     }
     const t = out.trim();
     return t === "" ? null : t;

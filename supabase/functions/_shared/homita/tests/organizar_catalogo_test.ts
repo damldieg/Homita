@@ -1,7 +1,7 @@
 // Helpers del catálogo de tipos (`organizar/catalogo.ts`): puros (espejo de `fn_calendar_defaults` y
 // `fn_render_event_title`) y lectura cacheada del catálogo con el lector del contexto.
 import { assertEquals } from "jsr:@std/assert@1";
-import { camposRequeridos, catalogoDe, defaultsDe, esTipo, renderTitulo, repetirA } from "../organizar/catalogo.ts";
+import { camposRequeridos, catalogoDe, defaultsDe, descripcionTipos, esTipo, renderTitulo, repetirA } from "../organizar/catalogo.ts";
 import type { FilaTipo } from "../organizar/catalogo.ts";
 import type { OrgCtx } from "../organizar/tipos.ts";
 
@@ -16,6 +16,18 @@ const BIRTHDAY: FilaTipo = {
     ],
 };
 const GENERAL: FilaTipo = { code: "general", defaults: {}, fields: [] };
+// Tipo 0058 con el marcador `end_date` (fin por tipo, no un detail) y campos `text`/`number`.
+const VACATION: FilaTipo = {
+    code: "vacation",
+    name: "Vacaciones y viajes",
+    defaults: { recurrence: null, all_day: true, alarm: 10080, title_template: "{destination}" },
+    fields: [
+        { key: "destination", type: "text", required: true, max: 100, label: "Destino" },
+        { key: "who", type: "text", required: false, max: 100, label: "Quiénes van" },
+        { key: "cost", type: "number", required: false, label: "Coste" },
+        { key: "end_date", type: "end_date", end_required: true },
+    ],
+};
 
 Deno.test("esTipo: solo los calendarios con tipo distinto de general", () => {
     assertEquals([esTipo("birthday"), esTipo("general"), esTipo(undefined), esTipo(""), esTipo(null)], [true, false, false, false, false]);
@@ -25,6 +37,20 @@ Deno.test("camposRequeridos: las claves required del tipo", () => {
     assertEquals(camposRequeridos(BIRTHDAY), ["name"]);
     assertEquals(camposRequeridos(GENERAL), []);
     assertEquals(camposRequeridos(undefined), []);
+});
+
+Deno.test("camposRequeridos: el marcador end_date nunca es un detalle obligatorio", () => {
+    assertEquals(camposRequeridos(VACATION), ["destination"]);
+    // Defensa: aunque el marcador trajera `required` heredado, sigue sin ser un detail.
+    const heredado: FilaTipo = { code: "school", fields: [{ key: "end_date", type: "end_date", required: true }] };
+    assertEquals(camposRequeridos(heredado), []);
+});
+
+Deno.test("descripcionTipos: lista code: nombre del catálogo; vacío sin catálogo", () => {
+    assertEquals(descripcionTipos([BIRTHDAY, GENERAL]), "birthday: Cumpleaños, general: general");
+    assertEquals(descripcionTipos([]), "");
+    assertEquals(descripcionTipos(null), "");
+    assertEquals(descripcionTipos(undefined), "");
 });
 
 Deno.test("defaultsDe: los del catálogo con los del calendario encima", () => {
@@ -48,6 +74,20 @@ Deno.test("renderTitulo: espejo de fn_render_event_title", () => {
     assertEquals(renderTitulo("{name}", {}), null);
     assertEquals(renderTitulo(null, {}), null);
     assertEquals(renderTitulo(undefined, {}), null);
+});
+
+Deno.test("renderTitulo: {clave.name} resuelve el nombre de la persona (espejo 0058)", () => {
+    const nombres = { "20": "Ana", "21": "Rufo" };
+    assertEquals(renderTitulo("{specialty} · {patient.name}", { specialty: "Dentista", patient: 20 }, nombres), "Dentista · Ana");
+    assertEquals(renderTitulo("Vacuna · {pet.name}", { pet: 21 }, nombres), "Vacuna · Rufo");
+    // Sin `nombres` (o id sin entrada) queda '': el título lo rellena quien sí puede leer `person`.
+    assertEquals(renderTitulo("{patient.name}", { patient: 20 }, nombres), "Ana");
+    assertEquals(renderTitulo("{patient.name}", { patient: 20 }), null);
+    assertEquals(renderTitulo("{patient.name}", { patient: 99 }, nombres), null);
+    // Solo resuelve ids numéricos (fn_render_event_title exige jsonb 'number'); {clave} sigue igual.
+    assertEquals(renderTitulo("{patient.name}", { patient: "20" }, nombres), null);
+    assertEquals(renderTitulo("Paciente {patient} y {patient.name}", { patient: 20 }, nombres), "Paciente 20 y Ana");
+    assertEquals(renderTitulo("{name} y {pet.name}", { name: "Carmen", pet: 21 }, nombres), "Carmen y Rufo");
 });
 
 Deno.test("catalogoDe: lee calendar/type una vez y lo cachea por contexto", async () => {

@@ -20,12 +20,15 @@ public struct EventAlarmOption: Equatable, Sendable {
     public let label: String
 }
 
-/// Configuración del formulario según el tipo de calendario (0056). Solo `birthday` reconfigura el
-/// formulario (nombre, persona y año); cualquier otro tipo, un `fields` vacío o el catálogo caído
-/// (A11) → `.general`.
+/// Configuración del formulario según el tipo de calendario (0056/0058). `birthday` reconfigura el
+/// formulario como hoy (nombre, persona y año); un tipo con `fields` (0058) → `.fields` con sus
+/// campos y plantilla de título; catálogo caído, tipo desconocido o `fields` vacío (A11) → `.general`.
 public enum EventFormConfig: Equatable, Sendable {
     case general
     case birthday(nameMax: Int)
+    /// 0058: formulario genérico por `fields` del tipo. `titleTemplate`: el backend genera el
+    /// título desde la plantilla, así que el campo título es opcional; sin plantilla se exige.
+    case fields(code: String, fields: [CalendarTypeField], titleTemplate: String?)
 
     public var isBirthday: Bool {
         if case .birthday = self { return true }
@@ -36,6 +39,20 @@ public enum EventFormConfig: Equatable, Sendable {
     public var nameMax: Int {
         if case .birthday(let max) = self { return max }
         return 100
+    }
+
+    /// Campos de details del tipo (0058), sin el marcador `end_date` (el fin va en su columna).
+    public var detailFields: [CalendarTypeField] {
+        if case .fields(_, let fields, _) = self { return fields.filter { $0.type != .endDate } }
+        return []
+    }
+
+    /// Fin obligatorio (0058): el marcador `end_date` con `endRequired == true`.
+    public var endDateRequired: Bool {
+        if case .fields(_, let fields, _) = self {
+            return fields.first(where: { $0.type == .endDate })?.endRequired == true
+        }
+        return false
     }
 }
 
@@ -92,16 +109,40 @@ public struct EventFormModel {
         return types.first(where: { $0.code == code })
     }
 
-    /// Configuración por tipo desde `fields`. Cumpleaños solo si el tipo resuelto es `birthday` y su
-    /// `fields` tiene un campo `name` de texto; si no, formulario general.
+    /// Configuración por tipo desde `fields` (0058). Cumpleaños igual que hoy: solo si el tipo
+    /// resuelto es `birthday` y su `fields` tiene un campo `name` de texto. Un tipo con `fields`
+    /// no vacío → `.fields`; catálogo caído, tipo desconocido o `fields` vacío → formulario general.
     public var config: EventFormConfig {
-        guard let type = resolvedType, type.code == "birthday",
-              let fields = type.fields,
-              fields.contains(where: { $0.key == "name" && $0.type == .text }) else {
+        guard let type = resolvedType, let fields = type.fields, !fields.isEmpty else {
             return .general
         }
-        return .birthday(nameMax: fields.first(where: { $0.key == "name" })?.max ?? 100)
+        if type.code == "birthday", fields.contains(where: { $0.key == "name" && $0.type == .text }) {
+            return .birthday(nameMax: fields.first(where: { $0.key == "name" })?.max ?? 100)
+        }
+        let template = type.defaults?.titleTemplate ?? ""
+        return .fields(code: type.code, fields: fields, titleTemplate: template.isEmpty ? nil : template)
     }
+
+    /// Defaults efectivos del calendario elegido (0058): los del tipo con los del calendario
+    /// encima (espejo de `fn_calendar_defaults`, 0056; un valor ausente en el calendario no pisa
+    /// al tipo). `nil` si ni calendario ni tipo traen defaults.
+    public var effectiveDefaults: CalendarDefaults? {
+        let typeDefaults = resolvedType?.defaults
+        let calendarDefaults = selectedCalendar?.defaults
+        guard var merged = typeDefaults ?? calendarDefaults else { return nil }
+        guard let calendarDefaults else { return merged }
+        if let recurrence = calendarDefaults.recurrence { merged.recurrence = recurrence }
+        if let allDay = calendarDefaults.allDay { merged.allDay = allDay }
+        if case .absent = calendarDefaults.alarm {} else { merged.alarm = calendarDefaults.alarm }
+        if let template = calendarDefaults.titleTemplate { merged.titleTemplate = template }
+        return merged
+    }
+
+    /// Estado inicial de «Todo el día» en el alta (0058): default del calendario/tipo; false si nada.
+    public var initialAllDay: Bool { effectiveDefaults?.allDay ?? false }
+
+    /// Estado inicial de «Se repite» en el alta (0058): default del calendario/tipo; nil = nunca.
+    public var initialRecurrence: String? { effectiveDefaults?.recurrence }
 
     /// Nota «Todos los del calendario reciben este aviso»: solo al heredar de calendar/type (A1).
     public var inheritedAlarmNote: Bool {
@@ -138,6 +179,82 @@ public struct EventFormModel {
         }
     }
 
+    /// Etiqueta del aviso por defecto de un tipo (T10, 0058): valores no estándar como 780
+    /// (Colegio: ancla 9:00 → 20:00 del día anterior) se pintan con su equivalente legible; el
+    /// resto usa la etiqueta estándar. `nil` si el tipo no define aviso (hereda) o lo apaga.
+    public static func typeAlarmLabel(minutes: Int?, allDay: Bool) -> String? {
+        guard let minutes else { return nil }
+        if allDay, minutes == 780 { return "Día antes, 20:00" }
+        return alarmLabel(minutes: minutes, allDay: allDay)
+    }
+
+    /// Personas elegibles para un campo `person` (T12, 0058): con `kind == "pet"` solo mascotas
+    /// del hogar; el resto de campos admite a cualquiera.
+    public static func eligiblePersons(for field: CalendarTypeField, persons: [PersonEntry]) -> [PersonEntry] {
+        guard field.kind == "pet" else { return persons }
+        return persons.filter { $0.kind == "pet" }
+    }
+
+    /// Número de un texto de campo (T12): acepta coma o punto decimal; nil si no parsea.
+    public static func numberValue(from text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed.replacingOccurrences(of: ",", with: "."))
+    }
+
+    /// Estado inicial de los campos al editar (T12, 0058): textos por clave y persona elegida por
+    /// clave. Los números del `details` alimentan ambos canales: cada tipo de campo lee solo el
+    /// suyo (`text`/`number`/`year` → textos, `person` → personas), y así la edición funciona
+    /// aunque el catálogo llegue después del estado inicial.
+    public static func initialFieldState(details: EventDetails?) -> (texts: [String: String], persons: [String: Int]) {
+        var texts: [String: String] = [:]
+        var persons: [String: Int] = [:]
+        guard let details else { return (texts, persons) }
+        if let name = details.name { texts["name"] = name }
+        if let year = details.year { texts["year"] = String(year) }
+        if let personId = details.person_id { persons["person_id"] = personId }
+        for (key, value) in details.extra {
+            switch value {
+            case .string(let text): texts[key] = text
+            case .number(let number):
+                texts[key] = number == number.rounded() ? String(Int(number)) : String(number)
+                if let id = Int(exactly: number) { persons[key] = id }
+            default: break
+            }
+        }
+        return (texts, persons)
+    }
+
+    /// `details` desde el estado de los campos (T12, 0058): `name`/`person_id`/`year` van a sus
+    /// claves tipadas, el resto a `extra`. Un `number` que no parsea viaja como string (la
+    /// validación de `fields` lo rechaza con su etiqueta). El marcador `end_date` no es un detail
+    /// (el fin va en su columna). nil si ningún campo lleva valor.
+    public static func fieldDetails(fields: [CalendarTypeField], texts: [String: String],
+                                    persons: [String: Int]) -> EventDetails? {
+        var details = EventDetails()
+        for field in fields where field.type != .endDate {
+            let text = (texts[field.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            switch field.type {
+            case .text:
+                guard !text.isEmpty else { continue }
+                if field.key == "name" { details.name = text } else { details.extra[field.key] = .string(text) }
+            case .number:
+                guard !text.isEmpty else { continue }
+                details.extra[field.key] = numberValue(from: text).map { .number($0) } ?? .string(text)
+            case .year:
+                guard !text.isEmpty, let year = Int(text) else { continue }
+                if field.key == "year" { details.year = year } else { details.extra[field.key] = .number(Double(year)) }
+            case .person:
+                guard let id = persons[field.key] else { continue }
+                if field.key == "person_id" { details.person_id = id } else { details.extra[field.key] = .number(Double(id)) }
+            case .endDate, .unknown:
+                continue
+            }
+        }
+        let empty = details.name == nil && details.person_id == nil && details.year == nil && details.extra.isEmpty
+        return empty ? nil : details
+    }
+
     /// «Cumple N» para un año de nacimiento en el año de la fecha elegida; nil si N ≤ 0.
     public static func ageLabel(birthYear: Int, in year: Int) -> String? {
         let age = year - birthYear
@@ -165,19 +282,31 @@ public struct EventFormModel {
         return trimmed.isEmpty ? (original?.title ?? "") : trimmed
     }
 
-    /// Validación de entrada (AC11). `nowYear` para el año (tests deterministas).
+    /// Validación de entrada (AC11; por `fields` del tipo en 0058). `nowYear` para el año (tests
+    /// deterministas).
     public func validationError(for draft: EventDraft, nowYear: Int = Calendar.current.component(.year, from: Date())) -> String? {
         let title = (draft.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if config.isBirthday {
+        switch config {
+        case .birthday(let nameMax):
             let name = (draft.details?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if name.isEmpty {
                 return "El nombre es obligatorio"
             }
-            if name.codepointCount > config.nameMax {
-                return "El nombre no puede superar \(config.nameMax) caracteres"
+            if name.codepointCount > nameMax {
+                return "El nombre no puede superar \(nameMax) caracteres"
             }
-        } else if title.isEmpty {
-            return "El título es obligatorio"
+        case .fields(_, _, let template):
+            // Con plantilla de título el backend lo genera (0056); sin ella, obligatorio como hoy.
+            if title.isEmpty && (template ?? "").isEmpty {
+                return "El título es obligatorio"
+            }
+            if let error = fieldError(for: draft) {
+                return error
+            }
+        case .general:
+            if title.isEmpty {
+                return "El título es obligatorio"
+            }
         }
         if draft.dateAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "La fecha es obligatoria"
@@ -199,6 +328,75 @@ public struct EventFormModel {
             return "El límite de repetición no puede ser anterior al inicio"
         }
         return nil
+    }
+
+    /// Validación por `fields` del tipo (0058): obligatorios con su `label`, longitud de `text`,
+    /// `number` 0..1e9 (como `fn_validate_event_details`), `person` con id válido y el fin
+    /// obligatorio del marcador `end_date` (lee `endRequired`, nunca `required`).
+    private func fieldError(for draft: EventDraft) -> String? {
+        for field in config.detailFields {
+            let value = Self.detailValue(draft.details, key: field.key)
+            if Self.isEmptyDetail(value) {
+                if field.required == true {
+                    return "\(field.label ?? field.key) es obligatorio"
+                }
+                continue
+            }
+            let name = field.label ?? field.key
+            switch field.type {
+            case .text:
+                if case .string(let text)? = value, text.codepointCount > (field.max ?? 100) {
+                    return "\(name) no puede superar \(field.max ?? 100) caracteres"
+                }
+            case .number:
+                switch value {
+                case .number(let n)?:
+                    if n < 0 || n > 1e9 {
+                        return "\(name) debe ser un número entre 0 y 1000000000"
+                    }
+                default:
+                    return "\(name) debe ser un número"
+                }
+            case .person:
+                switch value {
+                case .number(let n)?:
+                    if n != n.rounded() || n < 1 {
+                        return "\(name) no es válido"
+                    }
+                default:
+                    return "\(name) no es válido"
+                }
+            case .year, .endDate, .unknown:
+                break
+            }
+        }
+        if config.endDateRequired,
+           (draft.endDate ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "La fecha de fin es obligatoria"
+        }
+        return nil
+    }
+
+    /// Valor de `details` para una clave de `fields`: las tres claves tipadas de 0056 (`name`,
+    /// `person_id`, `year`) y el resto desde `extra`.
+    private static func detailValue(_ details: EventDetails?, key: String) -> JSONValue? {
+        guard let details else { return nil }
+        switch key {
+        case "name": return details.name.map { .string($0) }
+        case "person_id": return details.person_id.map { .number(Double($0)) }
+        case "year": return details.year.map { .number(Double($0)) }
+        default: return details.extra[key]
+        }
+    }
+
+    /// Un valor de details cuenta como vacío si falta o es un texto en blanco (mismo criterio que
+    /// `fn_validate_event_details`).
+    private static func isEmptyDetail(_ value: JSONValue?) -> Bool {
+        switch value {
+        case nil, .null: return true
+        case .string(let text): return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        default: return false
+        }
     }
 
     private static func encodedDetailsSize(_ details: EventDetails) -> Int {

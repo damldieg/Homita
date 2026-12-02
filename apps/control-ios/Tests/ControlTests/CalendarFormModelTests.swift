@@ -133,4 +133,43 @@ final class CalendarFormModelTests: XCTestCase {
         XCTAssertNil(CalendarFormModel.typeKey(for: ""))
         XCTAssertEqual(CalendarFormModel.typeKey(for: "birthday"), "birthday")
     }
+
+    // MARK: - Cuadrícula de tipos (T11, 0058)
+
+    /// Línea de la tarjeta, derivada solo del catálogo: repetición, todo el día y aviso (T10).
+    func testTypeBlurb() {
+        // sin defaults (General) → solo la repetición
+        XCTAssertEqual(CalendarFormModel.typeBlurb(for: type("general")), "Sin repetición")
+
+        // aniversarios: cada año, todo el día, aviso 1 día antes
+        let anniversary = CalendarTypeEntry(
+            code: "anniversary", name: "Aniversarios", icon: "heart", color: "#E5527A",
+            defaults: CalendarDefaults(recurrence: "yearly", allDay: true, alarm: .minutes(1440),
+                                        titleTemplate: "Aniversario: {what}"),
+            fields: nil, sort: 3
+        )
+        XCTAssertEqual(CalendarFormModel.typeBlurb(for: anniversary), "Cada año · todo el día · aviso 1 día antes")
+
+        // colegio: sin repetición, todo el día, aviso no estándar → «Día antes, 20:00» (T10)
+        let school = CalendarTypeEntry(
+            code: "school", name: "Colegio", icon: "graduationcap", color: "#4C7BD9",
+            defaults: CalendarDefaults(recurrence: nil, allDay: true, alarm: .minutes(780)),
+            fields: nil, sort: 5
+        )
+        XCTAssertEqual(CalendarFormModel.typeBlurb(for: school), "Sin repetición · todo el día · aviso día antes, 20:00")
+
+        // salud: con hora (sin «todo el día») y aviso 1 h antes
+        let health = CalendarTypeEntry(
+            code: "health", name: "Salud", icon: "cross.case", color: "#2E9E8F",
+            defaults: CalendarDefaults(recurrence: nil, allDay: false, alarm: .minutes(60)),
+            fields: nil, sort: 4
+        )
+        XCTAssertEqual(CalendarFormModel.typeBlurb(for: health), "Sin repetición · aviso 1 h antes")
+
+        // aviso apagado o ausente → sin parte de aviso
+        XCTAssertEqual(CalendarFormModel.typeBlurb(for: type("x", defaults: CalendarDefaults(alarm: .off))),
+                       "Sin repetición")
+        XCTAssertEqual(CalendarFormModel.typeBlurb(for: type("y", defaults: CalendarDefaults(recurrence: "monthly"))),
+                       "Cada mes")
+    }
 }

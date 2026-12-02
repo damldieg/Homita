@@ -8,7 +8,8 @@ Informe completo en este repo: `informe.md` (versión viva: https://claude.ai/ar
 4. No empieces una fase hasta que sus dependencias estén en master.
 
 Orden: 01 base (backend) → 02 conversión → 03 formulario iOS. La 04 (Kito y MCP) necesita 01 y `mcp-organizar` en master.
-La 05 (dashboard) solo necesita la 01 y puede ir en paralelo a la 03. La 06 (resto de tipos) va al final.
+La 05 (dashboard) solo necesita la 01 y puede ir en paralelo a la 03. La 06 (resto de tipos) va al final: catálogo sembrado y
+comandos de aplicar/rollback de la migración 0058 en `catalogo.md` (orden LIFO; nada aplicado en producción).
 
 Tu calendario «Cumpleaños» real se convierte desde la app (Convertir en Cumpleaños, con vista previa) cuando 01–03 estén
 desplegadas. Antes, corre tú la consulta de solo lectura que deja la fase 02 para ver cómo están escritos los títulos.

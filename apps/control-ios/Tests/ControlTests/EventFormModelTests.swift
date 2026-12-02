@@ -23,8 +23,10 @@ final class EventFormModelTests: XCTestCase {
     }
 
     private func field(_ key: String, _ type: CalendarFieldType, required: Bool? = nil,
-                       max: Int? = nil) -> CalendarTypeField {
-        CalendarTypeField(key: key, type: type, required: required, max: max)
+                       max: Int? = nil, label: String? = nil, kind: String? = nil,
+                       endRequired: Bool? = nil) -> CalendarTypeField {
+        CalendarTypeField(key: key, type: type, required: required, max: max, label: label,
+                          kind: kind, endRequired: endRequired)
     }
 
     private func event(_ id: Int, calendarId: Int, title: String, dateAt: String,
@@ -129,6 +131,307 @@ final class EventFormModelTests: XCTestCase {
             types: [birthdayType()], event: nil
         )
         XCTAssertEqual(unknown.config, .general)
+    }
+
+    // MARK: - Catálogo 0058: configuración y validación por tipo
+
+    /// Tipos nuevos de 0058 (semilla de la migración, ver `0058_calendario_catalogo.sql`).
+    private func catalogType(_ code: String) -> CalendarTypeEntry {
+        switch code {
+        case "anniversary":
+            return type("anniversary", name: "Aniversarios", fields: [
+                field("what", .text, required: true, max: 100, label: "Qué"),
+                field("year", .year, required: false, label: "Año de inicio")
+            ], defaults: CalendarDefaults(recurrence: "yearly", allDay: true, alarm: .minutes(1440),
+                                          titleTemplate: "Aniversario: {what}"))
+        case "health":
+            return type("health", name: "Salud", fields: [
+                field("patient", .person, required: true, label: "Paciente"),
+                field("place", .text, required: false, max: 100, label: "Lugar"),
+                field("specialty", .text, required: false, max: 100, label: "Especialidad")
+            ], defaults: CalendarDefaults(recurrence: nil, allDay: false, alarm: .minutes(60),
+                                          titleTemplate: "{specialty} · {patient.name}"))
+        case "school":
+            return type("school", name: "Colegio", fields: [
+                field("child", .person, required: true, label: "Niño/a"),
+                field("end_date", .endDate, endRequired: false)
+            ], defaults: CalendarDefaults(recurrence: nil, allDay: true, alarm: .minutes(780)))
+        case "vacation":
+            return type("vacation", name: "Vacaciones y viajes", fields: [
+                field("destination", .text, required: true, max: 100, label: "Destino"),
+                field("who", .text, required: false, max: 100, label: "Quiénes van"),
+                field("cost", .number, required: false, label: "Coste"),
+                field("end_date", .endDate, endRequired: true)
+            ], defaults: CalendarDefaults(recurrence: nil, allDay: true, alarm: .minutes(10080),
+                                          titleTemplate: "{destination}"))
+        case "bills":
+            return type("bills", name: "Pagos y vencimientos", fields: [
+                field("what", .text, required: true, max: 100, label: "Qué vence"),
+                field("amount", .number, required: false, label: "Importe"),
+                field("owner", .person, required: false, label: "Quién se encarga")
+            ], defaults: CalendarDefaults(recurrence: "yearly", allDay: true, alarm: .minutes(10080),
+                                          titleTemplate: "Vence: {what}"))
+        case "pet":
+            return type("pet", name: "Mascota", fields: [
+                field("what", .text, required: true, max: 100, label: "Qué"),
+                field("pet", .person, required: true, label: "Mascota", kind: "pet")
+            ], defaults: CalendarDefaults(recurrence: "yearly", allDay: true, alarm: .minutes(1440),
+                                          titleTemplate: "{what} · {pet.name}"))
+        default:
+            return type(code)
+        }
+    }
+
+    private func catalogModel(_ code: String, calendarDefaults: CalendarDefaults? = nil) -> EventFormModel {
+        EventFormModel(calendars: [calendar(1, name: code, type: code, defaults: calendarDefaults)],
+                       types: [catalogType(code)], event: nil)
+    }
+
+    func testConfigGenericByFields() {
+        // cada tipo nuevo resuelve .fields con sus campos y plantilla; el marcador end_date va en
+        // .fields (lo lee endDateRequired) pero no en detailFields (no es un detail)
+        for code in ["anniversary", "health", "school", "vacation", "bills", "pet"] {
+            let config = catalogModel(code).config
+            guard case .fields(let resolved, let fields, _) = config else {
+                return XCTFail("el tipo \(code) debería resolver .fields")
+            }
+            XCTAssertEqual(resolved, code)
+            XCTAssertFalse(config.detailFields.contains(where: { $0.type == .endDate }), code)
+            if code == "vacation" || code == "school" {
+                XCTAssertTrue(fields.contains(where: { $0.type == .endDate }), code)
+            }
+            if code == "vacation" {
+                XCTAssertTrue(config.endDateRequired, code)
+            } else {
+                XCTAssertFalse(config.endDateRequired, code)
+            }
+        }
+        // plantilla de título del tipo; school no lleva
+        guard case .fields(_, _, let template) = catalogModel("vacation").config else { return XCTFail() }
+        XCTAssertEqual(template, "{destination}")
+        guard case .fields(_, _, let schoolTemplate) = catalogModel("school").config else { return XCTFail() }
+        XCTAssertNil(schoolTemplate)
+    }
+
+    func testValidationRequiredPerType() {
+        // vacation: destino y fin obligatorios (el fin lo marca endRequired, no required)
+        let vacation = catalogModel("vacation")
+        XCTAssertEqual(vacation.validationError(for: draft(title: nil, details: EventDetails())),
+                       "Destino es obligatorio")
+        XCTAssertEqual(vacation.validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["destination": .string("París")]))),
+            "La fecha de fin es obligatoria")
+        XCTAssertNil(vacation.validationError(for: draft(
+            title: nil, endDate: "2026-11-20",
+            details: EventDetails(extra: ["destination": .string("París")]))))
+
+        // school: niño/a obligatorio, fin opcional (endRequired false)
+        let school = catalogModel("school")
+        XCTAssertEqual(school.validationError(for: draft(title: "Excursión", details: EventDetails())),
+                       "Niño/a es obligatorio")
+        XCTAssertNil(school.validationError(for: draft(
+            title: "Excursión", details: EventDetails(extra: ["child": .number(4)]))))
+
+        // health: paciente obligatorio (con plantilla, el título puede ir vacío)
+        let health = catalogModel("health")
+        XCTAssertEqual(health.validationError(for: draft(title: nil, details: EventDetails())),
+                       "Paciente es obligatorio")
+        XCTAssertNil(health.validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["patient": .number(3)]))))
+
+        // pet: mascota obligatoria (what ya puesto: el primer obligatorio que falta es la mascota)
+        XCTAssertEqual(catalogModel("pet").validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["what": .string("Vacuna")]))),
+            "Mascota es obligatorio")
+        XCTAssertNil(catalogModel("pet").validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["what": .string("Vacuna"), "pet": .number(7)]))))
+
+        // bills/anniversary: what obligatorio, con su label
+        XCTAssertEqual(catalogModel("bills").validationError(for: draft(title: nil, details: EventDetails())),
+                       "Qué vence es obligatorio")
+        XCTAssertEqual(catalogModel("anniversary").validationError(for: draft(title: nil, details: EventDetails())),
+                       "Qué es obligatorio")
+    }
+
+    func testValidationNumberField() {
+        let vacation = catalogModel("vacation")
+        let cost = { (value: JSONValue?) -> EventDraft in
+            var extra: [String: JSONValue] = ["destination": .string("París")]
+            if let value { extra["cost"] = value }
+            return self.draft(title: nil, endDate: "2026-11-20", details: EventDetails(extra: extra))
+        }
+        XCTAssertEqual(vacation.validationError(for: cost(.number(-3))),
+                       "Coste debe ser un número entre 0 y 1000000000")
+        XCTAssertEqual(vacation.validationError(for: cost(.number(2e9))),
+                       "Coste debe ser un número entre 0 y 1000000000")
+        XCTAssertEqual(vacation.validationError(for: cost(.string("caro"))), "Coste debe ser un número")
+        XCTAssertNil(vacation.validationError(for: cost(.number(12.5))))
+        XCTAssertNil(vacation.validationError(for: cost(nil)), "coste opcional")
+
+        // bills: amount 0 válido
+        XCTAssertNil(catalogModel("bills").validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["what": .string("Luz"), "amount": .number(0)]))))
+    }
+
+    func testValidationTitleByTemplate() {
+        // school sin plantilla: título obligatorio aunque el niño/a esté puesto
+        XCTAssertEqual(catalogModel("school").validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["child": .number(4)]))),
+            "El título es obligatorio")
+        // vacation con plantilla: título opcional
+        XCTAssertNil(catalogModel("vacation").validationError(for: draft(
+            title: nil, endDate: "2026-11-20",
+            details: EventDetails(extra: ["destination": .string("París")]))))
+        // longitud máxima de un text genérico (default 100)
+        XCTAssertEqual(catalogModel("vacation").validationError(for: draft(
+            title: nil, endDate: "2026-11-20",
+            details: EventDetails(extra: ["destination": .string(String(repeating: "a", count: 101))]))),
+            "Destino no puede superar 100 caracteres")
+    }
+
+    func testPersonFieldKindAndEligiblePersons() {
+        // el campo pet expone kind "pet"; los demás person, sin kind
+        let petField = catalogModel("pet").config.detailFields.first(where: { $0.key == "pet" })
+        XCTAssertEqual(petField?.kind, "pet")
+        XCTAssertNil(catalogModel("health").config.detailFields.first(where: { $0.key == "patient" })?.kind)
+
+        // selector: con kind "pet" solo mascotas; persona no válida como detalle
+        let persons = [
+            PersonEntry(id: 3, user_id: 1, name: "Ana", color: "#FFF", created_at: nil, updated_at: nil,
+                        editable: nil, home_member_id: nil, kind: nil, app_user_id: nil, home_id: 2),
+            PersonEntry(id: 7, user_id: 1, name: "Rufo", color: "#FFF", created_at: nil, updated_at: nil,
+                        editable: nil, home_member_id: 9, kind: "pet", app_user_id: nil, home_id: 2)
+        ]
+        XCTAssertEqual(EventFormModel.eligiblePersons(for: petField!, persons: persons).map(\.id), [7])
+        XCTAssertEqual(EventFormModel.eligiblePersons(
+            for: catalogModel("health").config.detailFields.first(where: { $0.key == "patient" })!,
+            persons: persons).map(\.id), [3, 7])
+
+        // person como texto (no id) no pasa la validación
+        XCTAssertEqual(catalogModel("pet").validationError(for: draft(
+            title: nil, details: EventDetails(extra: ["what": .string("Vacuna"), "pet": .string("Rufo")]))),
+            "Mascota no es válido")
+    }
+
+    func testEffectiveDefaultsAndInitials() {
+        // defaults del tipo: allDay/recurrence/alarm
+        let vacation = catalogModel("vacation")
+        XCTAssertEqual(vacation.effectiveDefaults?.allDay, true)
+        XCTAssertNil(vacation.effectiveDefaults?.recurrence)
+        XCTAssertEqual(vacation.effectiveDefaults?.alarm, .minutes(10080))
+        XCTAssertTrue(vacation.initialAllDay)
+        XCTAssertNil(vacation.initialRecurrence)
+
+        let health = catalogModel("health")
+        XCTAssertFalse(health.initialAllDay)
+        XCTAssertEqual(catalogModel("school").effectiveDefaults?.alarm, .minutes(780))
+        XCTAssertEqual(catalogModel("bills").initialRecurrence, "yearly")
+
+        // el calendario pisa al tipo (fn_calendar_defaults)
+        let overridden = catalogModel("vacation", calendarDefaults: CalendarDefaults(
+            allDay: false, alarm: .minutes(10)))
+        XCTAssertEqual(overridden.effectiveDefaults?.allDay, false)
+        XCTAssertEqual(overridden.effectiveDefaults?.alarm, .minutes(10))
+        XCTAssertEqual(overridden.effectiveDefaults?.recurrence, nil, "el tipo no traía y el calendario tampoco")
+        // sin catálogo: defaults del calendario a solas
+        let plain = EventFormModel(calendars: [calendar(1, name: "Familia",
+                                                       defaults: CalendarDefaults(allDay: true))],
+                                  types: [], event: nil)
+        XCTAssertEqual(plain.effectiveDefaults?.allDay, true)
+    }
+
+    func testDraftAllDayAndRecurrenceWithFieldsConfig() {
+        // .fields no fuerza todo el día ni repetición (los defaults van en initial*, el backend
+        // rellena si se omiten); mismas semánticas que general
+        let config = catalogModel("vacation").config
+        XCTAssertFalse(config.isBirthday)
+        XCTAssertNil(EventFormModel.draftAllDay(config: config, isRoutineSession: false,
+                                                event: nil, allDay: false))
+        XCTAssertEqual(EventFormModel.draftAllDay(config: config, isRoutineSession: false,
+                                                  event: nil, allDay: true), true)
+        XCTAssertEqual(EventFormModel.draftRecurrence(config: config, isRoutineSession: false,
+                                                      event: nil, recurrence: "yearly"), "yearly")
+    }
+
+    /// T10: etiqueta del aviso por defecto del tipo («Día antes, 20:00» para 780 en todo el día).
+    func testTypeAlarmLabel() {
+        XCTAssertEqual(EventFormModel.typeAlarmLabel(minutes: 780, allDay: true), "Día antes, 20:00")
+        XCTAssertEqual(EventFormModel.typeAlarmLabel(minutes: 1440, allDay: true), "1 día antes")
+        XCTAssertEqual(EventFormModel.typeAlarmLabel(minutes: 10080, allDay: true), "1 semana antes")
+        XCTAssertEqual(EventFormModel.typeAlarmLabel(minutes: 60, allDay: false), "1 h antes")
+        XCTAssertEqual(EventFormModel.typeAlarmLabel(minutes: 780, allDay: false), "780 min antes")
+        XCTAssertNil(EventFormModel.typeAlarmLabel(minutes: nil, allDay: true), "sin aviso definido")
+    }
+
+    // MARK: - Estado de campos por tipo (T12, 0058): estado ↔ details
+
+    func testNumberValueParsing() {
+        XCTAssertEqual(EventFormModel.numberValue(from: " 12,5 "), 12.5)
+        XCTAssertEqual(EventFormModel.numberValue(from: "12"), 12)
+        XCTAssertEqual(EventFormModel.numberValue(from: "0"), 0)
+        XCTAssertNil(EventFormModel.numberValue(from: "caro"))
+        XCTAssertNil(EventFormModel.numberValue(from: " "))
+    }
+
+    func testFieldDetailsBuildsTypedAndExtra() {
+        // vacation: destino recortado, coste decimal con coma, `who` vacío fuera; sin persona
+        guard case .fields(_, let vacationFields, _) = catalogModel("vacation").config else {
+            return XCTFail("vacation debería resolver .fields")
+        }
+        let vacation = EventFormModel.fieldDetails(
+            fields: vacationFields, texts: ["destination": "  París ", "who": "  ", "cost": "12,5"], persons: [:]
+        )
+        XCTAssertEqual(vacation?.extra["destination"], .string("París"))
+        XCTAssertEqual(vacation?.extra["cost"], .number(12.5))
+        XCTAssertNil(vacation?.extra["who"])
+
+        // anniversary: el campo year va a la clave tipada
+        guard case .fields(_, let anniversaryFields, _) = catalogModel("anniversary").config else {
+            return XCTFail("anniversary debería resolver .fields")
+        }
+        let anniversary = EventFormModel.fieldDetails(
+            fields: anniversaryFields, texts: ["what": "Boda", "year": "2001"], persons: [:]
+        )
+        XCTAssertEqual(anniversary?.year, 2001)
+        XCTAssertEqual(anniversary?.extra["what"], .string("Boda"))
+
+        // pet: la persona elegida va a extra como id
+        guard case .fields(_, let petFields, _) = catalogModel("pet").config else {
+            return XCTFail("pet debería resolver .fields")
+        }
+        let pet = EventFormModel.fieldDetails(fields: petFields, texts: ["what": "Vacuna"], persons: ["pet": 7])
+        XCTAssertEqual(pet?.extra["what"], .string("Vacuna"))
+        XCTAssertEqual(pet?.extra["pet"], .number(7))
+
+        // ningún campo con valor → nil (la clave details se omite del body)
+        XCTAssertNil(EventFormModel.fieldDetails(fields: petFields, texts: [:], persons: [:]))
+
+        // un number que no parsea viaja como string: la validación lo rechaza con su etiqueta
+        let badCost = EventFormModel.fieldDetails(
+            fields: vacationFields, texts: ["destination": "París", "cost": "caro"], persons: [:]
+        )
+        XCTAssertEqual(badCost?.extra["cost"], .string("caro"))
+        XCTAssertEqual(catalogModel("vacation").validationError(
+            for: draft(title: nil, endDate: "2026-11-20", details: badCost)), "Coste debe ser un número")
+    }
+
+    func testInitialFieldStateFromDetails() {
+        // edición: textos por clave y persona por clave; los números alimentan ambos canales
+        let state = EventFormModel.initialFieldState(details: EventDetails(
+            name: "Ana", person_id: 3, year: 1990,
+            extra: ["destination": .string("París"), "cost": .number(12.5), "pet": .number(7)]
+        ))
+        XCTAssertEqual(state.texts["name"], "Ana")
+        XCTAssertEqual(state.texts["year"], "1990")
+        XCTAssertEqual(state.texts["destination"], "París")
+        XCTAssertEqual(state.texts["cost"], "12.5")
+        XCTAssertEqual(state.persons["person_id"], 3)
+        XCTAssertEqual(state.persons["pet"], 7)
+
+        // sin details (alta) → mapas vacíos
+        let empty = EventFormModel.initialFieldState(details: nil)
+        XCTAssertTrue(empty.texts.isEmpty)
+        XCTAssertTrue(empty.persons.isEmpty)
     }
 
     // MARK: - Avisos

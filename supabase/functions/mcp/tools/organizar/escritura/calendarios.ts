@@ -47,7 +47,7 @@ export const registrarCalendarios = (server: McpServer, env: Entorno): void => {
     server.registerTool("crear_calendario", {
         title: "Crear un calendario",
         description:
-            `Crea un calendario. Indispensables: nombre y con quién se comparte: compartir_con (personas del hogar con cuenta; por defecto en solo lectura, puede_editar da permiso de edición), solo_yo true, o para_todo_el_hogar true (todo el hogar). Si falta, devuelve {falta} y debes preguntarlo. Si alguna persona no tiene cuenta no se crea nada (sin_cuenta). Opcional: tipo (código del catálogo de tipos, p. ej. 'birthday') y color. Crea el calendario y después comparte con cada persona: si compartir falla, el calendario queda creado y sale un aviso (no es atómico; reintenta con compartir_calendario). NO es idempotente: si no sabes si se creó, compruébalo con ver_calendarios antes de reintentar. ${AVISO_ESCRITURA}`,
+            `Crea un calendario. Indispensables: nombre y con quién se comparte: compartir_con (personas del hogar con cuenta; por defecto en solo lectura, puede_editar da permiso de edición), solo_yo true, o para_todo_el_hogar true (todo el hogar). Si falta, devuelve {falta} y debes preguntarlo. Si alguna persona no tiene cuenta no se crea nada (sin_cuenta). Opcional: tipo (código del catálogo de tipos de calendario; si no existe, la respuesta trae la lista en opciones) y color. Crea el calendario y después comparte con cada persona: si compartir falla, el calendario queda creado y sale un aviso (no es atómico; reintenta con compartir_calendario). NO es idempotente: si no sabes si se creó, compruébalo con ver_calendarios antes de reintentar. ${AVISO_ESCRITURA}`,
         inputSchema: z.object({
             hogar: campoHogar,
             timezone: campoZona,
@@ -58,7 +58,7 @@ export const registrarCalendarios = (server: McpServer, env: Entorno): void => {
                 persona_id: z.number().int().positive().describe("Id de la persona (ver_personas; debe tener cuenta)."),
                 puede_editar: z.boolean().optional().describe("true para permiso de edición; por defecto solo lectura."),
             })).optional().describe("Personas con las que se comparte."),
-            tipo: z.string().optional().describe("Tipo del calendario (código del catálogo, p. ej. 'birthday')."),
+            tipo: z.string().optional().describe("Tipo del calendario (código del catálogo de tipos; si no existe, la respuesta trae la lista en opciones)."),
             color: z.string().optional().describe("Color #RRGGBB, solo si lo piden."),
         }),
         annotations: ANOTACIONES_ORGANIZAR,
