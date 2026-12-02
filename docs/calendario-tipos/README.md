@@ -1,6 +1,6 @@
 # Tipos de calendario en Homita (Cumpleaños y compañía) con claude CLI + dorch-claude
 
-Informe con hallazgos, diseño y decisiones: https://claude.ai/artifact/Ji3F57SuBqMqQA1FDAKF9J
+Informe completo en este repo: `informe.md` (versión viva: https://claude.ai/artifact/Ji3F57SuBqMqQA1FDAKF9J). Resumen y decisiones en `brief.md`.
 
 1. En el Mac, `cd` al repo Homita y `git fetch`.
 2. Para cada fase, en orden, abre dorch-claude y pásale el prompt (`prompts/0N-*.md`) junto con `brief.md`.
