@@ -224,4 +224,19 @@ final class MealProfileTests: XCTestCase {
         XCTAssertEqual(MealCountries.sorted.count, 51)
         XCTAssertEqual(MealCountries.sorted.first.map(MealCountries.name), "Alemania")
     }
+
+    /// El campo del presupuesto guarda al salir del campo: acepta coma decimal, redondea a céntimos y rechaza lo inválido.
+    func testMealBudgetParseAndFormat() {
+        XCTAssertEqual(MealBudget.parse("120"), 120)
+        XCTAssertEqual(MealBudget.parse(" 85,5 "), 85.5)
+        XCTAssertEqual(MealBudget.parse("99.999"), 100)
+        XCTAssertEqual(MealBudget.parse("0"), 0)
+        XCTAssertNil(MealBudget.parse(""))
+        XCTAssertNil(MealBudget.parse("-3"))
+        XCTAssertNil(MealBudget.parse("abc"))
+        XCTAssertNil(MealBudget.parse("1000000"))
+        XCTAssertEqual(MealBudget.format(nil), "")
+        XCTAssertEqual(MealBudget.format(85.5), "85.5")
+        XCTAssertEqual(MealBudget.format(120), "120")
+    }
 }

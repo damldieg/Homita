@@ -24,7 +24,8 @@ struct MealSlotSheet: View {
         self.item = item
         let recipesStore = RecipesStore(repo: recipes, activeHomeId: { nil })
         recipesStore.slot = slot
-        recipesStore.includeCommon = false
+        // 0059: las precargadas también se pueden poner en el menú (el servidor las copia al hogar).
+        recipesStore.includeCommon = true
         _recipes = State(initialValue: recipesStore)
         _kind = State(initialValue: item?.kind ?? "recipe")
         _title = State(initialValue: item?.title ?? "")

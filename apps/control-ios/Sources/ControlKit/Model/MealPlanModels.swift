@@ -164,10 +164,12 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
     /// Nulo en las recetas comunes precargadas (0047).
     public var homeId: Int64?
     public var country: String?
+    /// 0059: receta precargada de la que es copia (nil si no es una copia).
+    public var sourceRecipeId: Int64?
 
     enum CodingKeys: String, CodingKey {
         case id, name, servings, minutes, slots, steps, ingredients, allergens, updatedAt = "updated_at"
-        case homeId = "home_id", country
+        case homeId = "home_id", country, sourceRecipeId = "source_recipe_id"
     }
 
     public var isCommon: Bool { homeId == nil }

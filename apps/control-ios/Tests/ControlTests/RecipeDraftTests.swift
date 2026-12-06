@@ -57,4 +57,23 @@ final class RecipeDraftTests: XCTestCase {
         XCTAssertEqual(draft.steps, [])
         XCTAssertEqual(draft.ingredients.count, 1)
     }
+
+    /// El editor dice por qué no se puede guardar en vez de desactivar «Guardar» sin avisar.
+    func testInvalidReasonExplainsWhatIsWrong() {
+        var draft = RecipeDraft()
+        XCTAssertEqual(draft.invalidReason, "Ponle un nombre a la receta.")
+        draft.name = "Tarta"
+        XCTAssertNil(draft.invalidReason)
+        draft.ingredients = [RecipeIngredient(foodId: 1, label: "Harina", unit: "g"),
+                             RecipeIngredient(foodId: 2, label: "Azúcar", unit: "taza")]
+        XCTAssertEqual(draft.invalidReason, "«Azúcar» tiene una unidad no válida («taza»): elige otra.")
+        XCTAssertEqual(draft.invalidIngredientIndices, [1])
+        draft.ingredients[1] = RecipeIngredient(label: "  ", unit: "g")
+        XCTAssertEqual(draft.invalidReason, "El ingrediente 2 no tiene nombre: escríbelo o bórralo.")
+        draft.ingredients[1] = RecipeIngredient(foodId: 2, label: "Azúcar", quantity: -1, unit: "g")
+        XCTAssertEqual(draft.invalidReason, "«Azúcar» tiene una cantidad no válida.")
+        draft.ingredients.remove(at: 1)
+        XCTAssertNil(draft.invalidReason)
+        XCTAssertEqual(draft.isValid, draft.invalidReason == nil)
+    }
 }

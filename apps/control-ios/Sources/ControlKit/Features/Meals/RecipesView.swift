@@ -94,11 +94,19 @@ struct RecipeDetailView: View {
     @State private var recipe: Recipe?
     @State private var message: String?
     @State private var editing: RecipeEditorRequest?
+    @State private var copying = false
+    @State private var copyError: String?
 
     var body: some View {
         Group {
             if let recipe {
                 List {
+                    if recipe.isCommon {
+                        Section {
+                            Text("Es una receta precargada. Para cambiarla, duplícala: la copia es tuya y la puedes editar. En el menú se usa tal cual.")
+                                .font(HomitaFont.inter(13)).foregroundStyle(Palette.inkSoft)
+                        }
+                    }
                     Section {
                         Text(RecipesView.subtitle(RecipeSummary(
                             id: recipe.id, name: recipe.name, servings: recipe.servings, minutes: recipe.minutes, slots: recipe.slots,
@@ -132,9 +140,21 @@ struct RecipeDetailView: View {
         }
         .navigationTitle(recipe?.name ?? "Receta")
         .toolbar {
-            if let recipe, !recipe.isCommon {
+            if let recipe {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Editar") { editing = RecipeEditorRequest(recipe: recipe) }
+                    if recipe.isCommon {
+                        Button("Duplicar y editar") { Task { await duplicate(recipe) } }
+                            .disabled(copying)
+                            .accessibilityIdentifier("receta.duplicar")
+                    } else {
+                        Menu("Editar") {
+                            Button("Editar", systemImage: "pencil") { editing = RecipeEditorRequest(recipe: recipe) }
+                            Button("Duplicar", systemImage: "plus.square.on.square") { Task { await duplicate(recipe) } }
+                        } primaryAction: {
+                            editing = RecipeEditorRequest(recipe: recipe)
+                        }
+                        .accessibilityIdentifier("receta.editar")
+                    }
                 }
             }
         }
@@ -147,11 +167,25 @@ struct RecipeDetailView: View {
                 }
             }
         }
+        .errorAlert($copyError)
         .task { await load() }
     }
 
     private func load() async {
         do { recipe = try await services.recipes.detail(id: recipeId) } catch { message = homeAdminMessage(error) }
+    }
+
+    /// Copia la receta al hogar (la precargada reutiliza su copia si ya existe) y abre el editor con la copia.
+    private func duplicate(_ source: Recipe) async {
+        copying = true
+        defer { copying = false }
+        do {
+            let copy = try await services.recipes.copy(id: source.id)
+            onChanged()
+            editing = RecipeEditorRequest(recipe: copy)
+        } catch {
+            copyError = homeAdminMessage(error)
+        }
     }
 
     static func amount(_ ing: RecipeIngredient) -> String {
@@ -237,6 +271,24 @@ struct RecipeEditorView: View {
                     .disabled(newStep.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            // El botón de arriba queda lejos con muchas filas: aquí se repite y se dice qué falta si no se puede guardar.
+            Section {
+                Button { Task { await saveOrExplain() } } label: {
+                    HStack {
+                        Spacer()
+                        if saving { ProgressView() } else { Text("Guardar receta").bold() }
+                        Spacer()
+                    }
+                }
+                .disabled(saving)
+                .accessibilityIdentifier("receta.guardar.abajo")
+            } footer: {
+                if let reason = draft.invalidReason {
+                    Label(reason, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Palette.warn)
+                        .accessibilityIdentifier("receta.motivo")
+                }
+            }
         }
         .navigationTitle(draft.id == nil ? "Nueva receta" : "Editar receta")
         #if os(iOS)
@@ -245,8 +297,8 @@ struct RecipeEditorView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Guardar") { Task { await save() } }
-                    .disabled(!draft.isValid || saving)
+                Button("Guardar") { Task { await saveOrExplain() } }
+                    .disabled(saving)
                     .accessibilityIdentifier("receta.guardar")
             }
         }
@@ -263,6 +315,11 @@ struct RecipeEditorView: View {
     private func ingredientRow(_ index: Int) -> some View {
         let ing = draft.ingredients[index]
         return HStack {
+            if !ing.isValid {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Palette.warn)
+                    .accessibilityLabel("Ingrediente no válido")
+            }
             Text(ing.label ?? "").lineLimit(1)
             Spacer()
             TextField("Cant.", text: Binding(
@@ -279,6 +336,15 @@ struct RecipeEditorView: View {
             }
             .labelsHidden()
         }
+    }
+
+    /// Guarda si se puede; si no, explica por qué (antes el botón se desactivaba sin decir nada).
+    private func saveOrExplain() async {
+        if let reason = draft.invalidReason {
+            message = reason
+            return
+        }
+        await save()
     }
 
     private func save() async {

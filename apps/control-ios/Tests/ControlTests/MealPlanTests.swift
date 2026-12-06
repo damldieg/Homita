@@ -152,4 +152,20 @@ final class MealPlanTests: XCTestCase {
         XCTAssertFalse(RecipeIngredient(foodId: 1, unit: "taza").isValid)
         XCTAssertFalse(RecipeIngredient(foodId: 1, quantity: -1, unit: "g").isValid)
     }
+
+    /// 0059: «Duplicar» manda `POST recipe/copy {id}` con X-Home-Id y decodifica la copia (con source_recipe_id).
+    func testRecipeCopyRequestAndDecode() async throws {
+        StubURLProtocol.reset { _ in
+            StubURLProtocol.Stub(status: 201, json: #"{"id":77,"home_id":7,"country":null,"source_recipe_id":9,"name":"Sopa","servings":2,"minutes":null,"slots":[],"steps":["Hervir"],"ingredients":[],"allergens":[]}"#)
+        }
+        let copy = try await RecipeRepository(client: makeClient()).copy(id: 9)
+        XCTAssertEqual(copy.id, 77)
+        XCTAssertEqual(copy.sourceRecipeId, 9)
+        XCTAssertFalse(copy.isCommon)
+        let sent = try XCTUnwrap(StubURLProtocol.requests.last)
+        XCTAssertEqual(sent.httpMethod, "POST")
+        XCTAssertTrue(sent.url?.path.hasSuffix("/recipe/copy") ?? false)
+        XCTAssertEqual(body(sent), #"{"id":9}"#)
+        XCTAssertEqual(sent.value(forHTTPHeaderField: "X-Home-Id"), "7")
+    }
 }
