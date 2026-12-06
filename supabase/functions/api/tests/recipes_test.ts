@@ -311,3 +311,25 @@ Deno.test("POST /recipe/create envía client_request_id y origin (0048) y respon
         assertEquals(calls.length, 1);
     });
 });
+
+Deno.test("POST /recipe/copy llama a copy_recipe con p_id y responde 201; sin id → 400 sin RPC; Not Found → 404 (0059)", async () => {
+    const { handleRecipeCopy } = await import("../usecases/recipes.ts");
+    await withFetch(() => jsonRes(200, { id: 77 }), async (calls) => {
+        const res = await handleRecipeCopy(req("POST", { id: 9 }), "tok");
+        assertEquals(res.status, 201);
+        assertEquals(calls[0].url, RPC + "copy_recipe");
+        assertEquals(calls[0].body, { p_id: 9 });
+        assertEquals((await handleRecipeCopy(req("POST", { id: "9" }), "tok")).status, 400);
+        assertEquals(calls.length, 1);
+    });
+    await withFetch(() => jsonRes(400, { message: "Not Found" }), async () => {
+        assertEquals((await handleRecipeCopy(req("POST", { id: 9 }), "tok")).status, 404);
+    });
+});
+
+Deno.test("PATCH /recipe/update ignora `timezone` del body (lo añade el escritor en proceso del MCP)", async () => {
+    await withFetch(() => jsonRes(200, { id: 5 }), async (calls) => {
+        await handleRecipeUpdate(req("PATCH", { id: 5, servings: 3, timezone: "Europe/Madrid" }), "tok");
+        assertEquals(calls[0].body, { p_id: 5, p_data: { servings: 3 } });
+    });
+});

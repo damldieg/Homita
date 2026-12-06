@@ -430,3 +430,36 @@ Deno.test("PATCH /meal/plan/items: la RPC rechaza el plan aceptado de Kito → 4
         assertEquals(await res.json(), { error: "Invalid meal plan" });
     });
 });
+
+Deno.test("PATCH /meal/plan/items: el detalle de 'Invalid meal plan' sale en `detail` (0059); un detalle raro no", async () => {
+    await withFetch(() => jsonRes(400, { message: "Invalid meal plan", details: "recipe_not_found:2" }), async () => {
+        const res = await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2 }), "tok");
+        assertEquals(res.status, 400);
+        assertEquals(await res.json(), { error: "Invalid meal plan", detail: "recipe_not_found:2" });
+    });
+    await withFetch(() => jsonRes(400, { message: "Invalid meal plan", details: "Key (x)=(1) secreto" }), async () => {
+        const res = await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2 }), "tok");
+        assertEquals(await res.json(), { error: "Invalid meal plan" });
+    });
+});
+
+Deno.test("PATCH /meal/plan/items: edit_accepted true pasa como p_edit_accepted; mal formado → 400 sin RPC (0059)", async () => {
+    await withFetch(() => jsonRes(200, { id: 1 }), async (calls) => {
+        await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2, origin: "kito", edit_accepted: true }), "tok");
+        assertEquals((calls[0].body as Record<string, unknown>).p_edit_accepted, true);
+        await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2, edit_accepted: false }), "tok");
+        assertEquals("p_edit_accepted" in (calls[1].body as Record<string, unknown>), false);
+        const res = await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2, edit_accepted: "sí" }), "tok");
+        assertEquals(res.status, 400);
+        assertEquals(calls.length, 2);
+    });
+});
+
+Deno.test("PATCH /meal/profile y /meal/profile/member ignoran `timezone` (lo añade el escritor en proceso)", async () => {
+    await withFetch(() => jsonRes(200, { success: true }), async (calls) => {
+        await handleMealProfileUpdate(req("PATCH", { budget_weekly: 120, timezone: "Europe/Madrid" }), "tok");
+        assertEquals(calls[0].body, { p_data: { budget_weekly: 120 } });
+        await handleMealProfileMemberUpdate(req("PATCH", { home_member_id: 3, spice: 1, timezone: "Europe/Madrid" }), "tok");
+        assertEquals(calls[1].body, { p_member_id: 3, p_data: { spice: 1 } });
+    });
+});

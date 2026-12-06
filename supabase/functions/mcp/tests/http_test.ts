@@ -18,13 +18,13 @@ const listar = async (): Promise<Tool[]> => {
     return (await rpcDe(res)).result!.tools as Tool[];
 };
 
-Deno.test("tools/list: los nombres exactos (12 de lectura + las de escritura de menús y de organizar)", async () => {
+Deno.test("tools/list: los nombres exactos (13 de lectura + las de escritura de menús y de organizar)", async () => {
     const tools = await listar();
     assertEquals(tools.map((t) => t.name).sort(), [...NOMBRES_HERRAMIENTAS].sort());
-    assertEquals(tools.length, 12 + NOMBRES_ESCRITURA.length + NOMBRES_ORGANIZAR.length);
+    assertEquals(tools.length, 13 + NOMBRES_ESCRITURA.length + NOMBRES_ORGANIZAR.length);
 });
 
-Deno.test("tools/list: las 12 de lectura son de solo lectura, no destructivas y cerradas", async () => {
+Deno.test("tools/list: las 13 de lectura son de solo lectura, no destructivas y cerradas", async () => {
     for (const t of (await listar()).filter((t) => (NOMBRES_LECTURA as readonly string[]).includes(t.name))) {
         assertEquals(t.annotations?.readOnlyHint, true, t.name);
         assertEquals(t.annotations?.destructiveHint, false, t.name);
@@ -32,11 +32,11 @@ Deno.test("tools/list: las 12 de lectura son de solo lectura, no destructivas y 
     }
 });
 
-Deno.test("tools/list: las de escritura no son de solo lectura, son cerradas y solo aceptar_menu y los borrar_* son destructivas", async () => {
+Deno.test("tools/list: las de escritura no son de solo lectura, son cerradas y solo aceptar_menu, borrar_receta y los borrar_* de organizar son destructivas", async () => {
     for (const t of (await listar()).filter((t) => NOMBRES_ESCRITURA.includes(t.name) || NOMBRES_ORGANIZAR.includes(t.name))) {
         assertEquals(t.annotations?.readOnlyHint, false, t.name);
         assertEquals(t.annotations?.openWorldHint, false, t.name);
-        assertEquals(t.annotations?.destructiveHint, t.name === "aceptar_menu" || NOMBRES_BORRADO.includes(t.name), t.name);
+        assertEquals(t.annotations?.destructiveHint, t.name === "aceptar_menu" || t.name === "borrar_receta" || NOMBRES_BORRADO.includes(t.name), t.name);
     }
 });
 
@@ -123,17 +123,17 @@ Deno.test("una herramienta desconocida es un error de protocolo, no una lectura"
     assertEquals(mundo.llamadas, []);
 });
 
-Deno.test("tools/list: son 37 (12 de lectura, 8 de menús y 17 de organizar) y solo aceptar_menu y los 5 borrar_* son destructivas", async () => {
+Deno.test("tools/list: son 42 (13 de lectura, 12 de menús y 17 de organizar) y solo aceptar_menu, borrar_receta y los 5 borrar_* son destructivas", async () => {
     const tools = await listar();
-    assertEquals(tools.length, 37);
-    assertEquals(NOMBRES_ESCRITURA.length, 8);
+    assertEquals(tools.length, 42);
+    assertEquals(NOMBRES_ESCRITURA.length, 12);
     assertEquals(NOMBRES_ORGANIZAR.length, 17);
     assertEquals(NOMBRES_BORRADO.length, 5);
     assertEquals(
         tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name).sort(),
-        ["aceptar_menu", "borrar_calendario", "borrar_evento", "borrar_lista", "borrar_rutina", "borrar_tarea"],
+        ["aceptar_menu", "borrar_calendario", "borrar_evento", "borrar_lista", "borrar_receta", "borrar_rutina", "borrar_tarea"],
     );
-    assertEquals(tools.filter((t) => t.annotations?.readOnlyHint === true).length, 12);
+    assertEquals(tools.filter((t) => t.annotations?.readOnlyHint === true).length, 13);
 });
 
 Deno.test("las instrucciones de organizar: ids de ver_*, falta, borrar sin confirmado primero, compartir con cuenta, idempotencia", () => {

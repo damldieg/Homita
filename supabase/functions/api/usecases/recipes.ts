@@ -151,7 +151,8 @@ export const handleRecipeCreate = async (req: Request, token: string): Promise<R
 
 // PATCH /recipe/update {id, …campos; ingredients reemplaza la lista completa}
 export const handleRecipeUpdate = async (req: Request, token: string): Promise<Response> => {
-    const { id, ...data } = await contractBodyOnly(req);
+    // `timezone` es de transporte (lo añade el escritor en proceso del MCP), no un campo de la receta.
+    const { id, timezone: _tz, ...data } = await contractBodyOnly(req);
     if (!isIntId(id)) return errRecipeIdRequired();
     if ((data.name !== undefined && typeof data.name !== "string")
         || (data.servings !== undefined && !isOptInt32(data.servings))
@@ -164,6 +165,14 @@ export const handleRecipeUpdate = async (req: Request, token: string): Promise<R
         return errInvalidRecipe();
     }
     return rpcPassHome(await rpc("update_recipe", { p_id: id, p_data: data }, token));
+};
+
+// POST /recipe/copy {id} (0059): receta común → su copia en el hogar (la reutiliza si ya existe); del hogar → duplicado
+// «(copia)». Devuelve la receta copiada (201).
+export const handleRecipeCopy = async (req: Request, token: string): Promise<Response> => {
+    const b = await contractBodyOnly(req);
+    if (!isIntId(b.id)) return errRecipeIdRequired();
+    return rpcPassHome(await rpc("copy_recipe", { p_id: b.id }, token), 201);
 };
 
 // DELETE /recipe/delete?id= (o body {id})

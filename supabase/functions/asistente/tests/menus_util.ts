@@ -167,7 +167,9 @@ export const crearMundo = (o: Opciones = {}): Mundo => {
                 return Promise.resolve(fallo(409, "Stale meal plan revision"));
             }
             const items = plan.items as Obj[];
-            if (origen === "kito" && plan.status === "accepted") return Promise.resolve(fallo(400, "Invalid meal plan"));
+            if (origen === "kito" && plan.status === "accepted" && cuerpo.edit_accepted !== true) {
+                return Promise.resolve({ ...fallo(400, "Invalid meal plan"), detalle: "plan_accepted" });
+            }
             const borrar = (cuerpo.delete_ids as number[]) ?? [];
             if (origen === "kito" && items.some((i) => borrar.includes(i.id as number) && i.state === "locked")) return Promise.resolve(fallo(400, "Invalid meal plan"));
             const siguiente = items.filter((i) => !borrar.includes(i.id as number));
@@ -182,7 +184,10 @@ export const crearMundo = (o: Opciones = {}): Mundo => {
                     });
                 } else {
                     const rec = e.kind === "recipe" ? recetas.find((r) => r.id === e.recipe_id) : null;
-                    if (e.kind === "recipe" && !rec) return Promise.resolve(fallo(400, "Invalid meal plan"));
+                    if (e.kind === "recipe" && !rec) {
+                        const n = ((cuerpo.items as Obj[]) ?? []).indexOf(e) + 1;
+                        return Promise.resolve({ ...fallo(400, "Invalid meal plan"), detalle: `recipe_not_found:${n}` });
+                    }
                     if (origen === "kito" && e.state === "locked") return Promise.resolve(fallo(400, "Invalid meal plan"));
                     siguiente.push({
                         id: siguienteId++, day: e.day, slot: e.slot, position: e.position ?? 0, kind: e.kind, recipe_id: e.recipe_id ?? null,

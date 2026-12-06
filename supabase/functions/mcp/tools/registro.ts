@@ -6,7 +6,9 @@ import { registrarVerHogares } from "./hogar/ver_hogares.ts";
 import { registrarMenus } from "./menus/menus.ts";
 import { registrarAceptar } from "./menus/aceptar.ts";
 import { registrarBorrador } from "./menus/borrador.ts";
-import { registrarCambiar } from "./menus/cambiar.ts";
+import { registrarCambiar, registrarEditarMenu } from "./menus/cambiar.ts";
+import { registrarPresupuesto } from "./menus/presupuesto.ts";
+import { registrarRecetasGestion } from "./menus/recetas_gestion.ts";
 import { registrarPreferencia } from "./menus/preferencia.ts";
 import { registrarReceta } from "./menus/receta.ts";
 import { registrarVerCompra } from "./compra/ver_compra.ts";
@@ -21,11 +23,11 @@ import { registrarTareas } from "./organizar/escritura/tareas.ts";
 /** Herramientas de lectura (fase 1): todas `readOnlyHint: true`. */
 export const NOMBRES_LECTURA = [
     "ver_hogares", "leer_perfil", "leer_semana", "buscar_recetas", "buscar_alimento", "ver_compra",
-    "ver_listas", "ver_tareas", "ver_eventos", "ver_rutinas", "ver_calendarios", "ver_personas",
+    "ver_listas", "ver_tareas", "ver_eventos", "ver_rutinas", "ver_calendarios", "ver_personas", "leer_receta",
 ] as const;
 
 /** Herramientas de escritura (fase 2): menú, recetas, alimentos, compra y preferencias. */
-export const NOMBRES_ESCRITURA: readonly string[] = ["guardar_receta", "crear_alimento", "apuntar_compra", "marcar_comprado", "apuntar_preferencia", "guardar_borrador", "cambiar_casillas", "aceptar_menu"];
+export const NOMBRES_ESCRITURA: readonly string[] = ["guardar_receta", "crear_alimento", "apuntar_compra", "marcar_comprado", "apuntar_preferencia", "guardar_borrador", "cambiar_casillas", "aceptar_menu", "editar_menu", "editar_receta", "borrar_receta", "fijar_presupuesto"];
 
 /** Herramientas de escritura de organizar (fase 3): listas, tareas, eventos, rutinas y calendarios. */
 export const NOMBRES_ORGANIZAR: readonly string[] = [
@@ -49,7 +51,10 @@ export const INSTRUCCIONES =
     "Para planificar un menú: lee primero (leer_perfil, leer_semana, buscar_recetas: recetario e historial primero, para no repetir). " +
     "Los platos de fuera o inventados se guardan ANTES con guardar_receta (con pasos e ingredientes del catálogo; crear_alimento si falta alguno) para que la Compra salga completa; " +
     "`texto` es solo para cosas sueltas sin receta. Luego guardar_borrador (un rango; solo rellena casillas libres) y enséñaselo a la persona como una tabla día por franja, con los conflictos si los hay. " +
-    "Para cambiar algo, cambiar_casillas (solo casillas libres o marcadas para cambiar). " +
+    "Para cambiar algo, cambiar_casillas (solo casillas libres o marcadas para cambiar) o editar_menu (reemplaza casillas ocupadas; un menú ya ACEPTADO solo con menu_aceptado: true y solo si la persona lo ha pedido expresamente). " +
+    "Las recetas se leen con leer_receta y se cambian con editar_receta o borrar_receta (con confirmación). Las precargadas se usan tal cual en el menú (se copian solas al hogar). " +
+    "Si guardar_receta dice que faltan alimentos, puedes repetir con crear_alimentos_faltantes: true dando los alérgenos de cada alimento nuevo (sin inventarlos). " +
+    "El presupuesto semanal está en leer_perfil (presupuesto_semanal) y se fija con fijar_presupuesto cuando la persona da la cifra. " +
     "NUNCA llames a aceptar_menu sin un sí explícito de la persona en esta conversación, después de enseñarle el menú: pedir un menú no es aceptarlo. " +
     "apuntar_preferencia solo tras preguntar a la persona. " +
     "Para organizar (listas, tareas, eventos, rutinas y calendarios) usa ids, no nombres: sácalos antes con ver_listas, ver_tareas, ver_eventos, ver_rutinas, ver_calendarios y ver_personas. " +
@@ -68,6 +73,9 @@ export const crearServidor = (env: Entorno): McpServer => {
     registrarPreferencia(server, env);
     registrarBorrador(server, env);
     registrarCambiar(server, env);
+    registrarEditarMenu(server, env);
+    registrarRecetasGestion(server, env);
+    registrarPresupuesto(server, env);
     registrarAceptar(server, env);
     registrarVerCompra(server, env);
     registrarCompraEscritura(server, env);

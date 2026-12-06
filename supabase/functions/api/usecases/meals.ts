@@ -21,7 +21,8 @@ export const handleMealProfileGet = async (_req: Request, token: string): Promis
 // `countries` (0046, menus-paises-hogar): array de textos (códigos ISO 3166-1 alfa-2; [] es válido). La Edge
 // solo comprueba la forma (400 sin llamar a la RPC); la lista cerrada la valida la RPC ('Invalid meal profile').
 export const handleMealProfileUpdate = async (req: Request, token: string): Promise<Response> => {
-    const data = await contractBodyOnly(req);
+    // `timezone` es un parámetro de transporte (lo añade el escritor en proceso de Kito y del MCP), no un campo del perfil.
+    const { timezone: _tz, ...data } = await contractBodyOnly(req);
     if ("countries" in data && (!Array.isArray(data.countries) || data.countries.some((c) => typeof c !== "string"))) {
         return errInvalidMealProfile();
     }
@@ -30,7 +31,8 @@ export const handleMealProfileUpdate = async (req: Request, token: string): Prom
 
 // PATCH /meal/profile/member {home_member_id (req), …campos de la ficha; eats:false la borra}
 export const handleMealProfileMemberUpdate = async (req: Request, token: string): Promise<Response> => {
-    const { home_member_id: memberId, ...data }: ContractInput = await contractBodyOnly(req);
+    // `timezone` es de transporte (escritor en proceso de Kito y del MCP): no es un campo de la ficha.
+    const { home_member_id: memberId, timezone: _tz, ...data }: ContractInput = await contractBodyOnly(req);
     if (!isIntId(memberId)) return errHomeMemberIdRequired();
     return rpcPassHome(await rpc("update_meal_profile_member", { p_member_id: memberId, p_data: data }, token));
 };
@@ -86,7 +88,10 @@ export const handleMealPlanItems = async (req: Request, token: string): Promise<
     const clientRequestId = clientRequestIdOf(b);
     if (clientRequestId instanceof Response) return clientRequestId;
     if (b.origin !== undefined && b.origin !== null && typeof b.origin !== "string") return errInvalidMealPlan();
+    // 0059: edit_accepted (bool) deja que origin 'kito' edite un menú aceptado; solo lo envía el MCP a petición expresa.
+    if (b.edit_accepted !== undefined && b.edit_accepted !== null && typeof b.edit_accepted !== "boolean") return errInvalidMealPlan();
     const args: Record<string, unknown> = { p_week_start: b.week_start, p_expected_revision: b.expected_revision };
+    if (b.edit_accepted === true) args.p_edit_accepted = true;
     if (b.items !== undefined) args.p_items = b.items;
     if (b.delete_ids !== undefined) args.p_delete_ids = b.delete_ids;
     if (clientRequestId !== undefined) args.p_client_request_id = clientRequestId;

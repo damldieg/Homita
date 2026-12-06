@@ -9,6 +9,7 @@ import { arr, comensalesEn, entero, esFecha, FRANJA_ES, FRANJAS, obj, sumarDias 
 import type { Obj } from "../../../_shared/homita/menus.ts";
 import { validarPlatos } from "../../../_shared/homita/menus-escritura.ts";
 import type { Plato } from "../../../_shared/homita/menus-escritura.ts";
+import { motivoPlan } from "../../../_shared/homita/util-escritura.ts";
 import { textoDeEscritura } from "../../errores.ts";
 import type { Entorno } from "../../entorno.ts";
 import { ANOTACIONES_ESCRITURA, AVISO_DATOS, campoHogar, campoZona, escribirEnHogar } from "../comun.ts";
@@ -21,7 +22,13 @@ const MAX_CAMBIOS = 60;
 
 const error = (texto: string, extra: Obj = {}): Obj => ({ ok: false, error: texto, ...extra });
 
-export const cambiarCasillas = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> => {
+/** `editar_menu` (reemplazar: true) cambia también casillas ocupadas y, con `menu_aceptado: true`, un menú aceptado. */
+export interface OpcionesCambio {
+    reemplazar?: boolean;
+}
+
+export const cambiarCasillas = async (ctx: EscrituraCtx, a: Obj, opciones: OpcionesCambio = {}): Promise<Obj> => {
+    const reemplazar = opciones.reemplazar === true;
     const planId = entero(a.plan_id);
     if (planId === undefined) return error("plan_id no válido (sale de leer_semana o guardar_borrador).");
     const revisionPedida = typeof a.expected_revision === "number" && Number.isInteger(a.expected_revision) && a.expected_revision >= 0
@@ -45,7 +52,13 @@ export const cambiarCasillas = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
     if (fechas.some((f) => (f as string) < semana || (f as string) > fin)) {
         return error(`Todas las fechas deben estar en la semana del plan (${semana} a ${fin}); llama una vez por semana.`);
     }
-    if (plan.status === "accepted") return error("Ese menú ya está aceptado: lo cambia la persona en la app, no lo toco.");
+    const aceptado = plan.status === "accepted";
+    if (aceptado && !reemplazar) {
+        return error("Ese menú ya está aceptado: cambiar_casillas no lo toca. Si la persona te ha pedido expresamente cambiarlo, usa editar_menu con menu_aceptado: true.");
+    }
+    if (aceptado && a.menu_aceptado !== true) {
+        return error("Ese menú ya está aceptado. Solo lo cambio si la persona lo ha pedido expresamente en esta conversación: entonces repite con menu_aceptado: true. Si no, pregúntale antes.");
+    }
     if (plan.revision !== revisionPedida) return await conPlanVigente(ctx.leer, semana);
 
     const existentes = arr(plan.items).map(obj);
@@ -65,7 +78,7 @@ export const cambiarCasillas = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
         const e = porCasilla.get(clave);
         if (e !== undefined && e.state === "locked") {
             rechazar("bloqueada por la persona: no se toca");
-        } else if (e !== undefined && e.state !== "rejected") {
+        } else if (e !== undefined && e.state !== "rejected" && !reemplazar) {
             rechazar("ocupada con un plato: solo se cambian casillas libres o marcadas para cambiar (rejected); la persona puede marcarla en la app");
         } else if (c.quitar === true) {
             if (e === undefined) rechazar("ya está libre");
@@ -94,7 +107,7 @@ export const cambiarCasillas = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
     const items = platos.map((p, i) => {
         const existente = aEscribir[i].existente;
         const base = itemConRaciones(p, raciones);
-        // Casilla rechazada: se reemplaza el plato en la misma casilla y vuelve a estado normal.
+        // Casilla rechazada (o, en editar_menu, ocupada): se reemplaza el plato en la misma casilla y vuelve a estado normal.
         return existente === undefined ? base : { ...base, id: existente.id, position: existente.position, state: null };
     });
     if (items.length === 0 && borrar.length === 0) {
@@ -105,15 +118,21 @@ export const cambiarCasillas = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
     const r = await ctx.escribir("PATCH", "meal/plan/items", {
         week_start: semana, expected_revision: revisionPedida, items,
         ...(borrar.length > 0 ? { delete_ids: borrar } : {}), client_request_id: clave, origin: "kito",
+        ...(aceptado ? { edit_accepted: true } : {}),
     });
     if (!r.ok) {
-        return r.status === 409 ? await conPlanVigente(ctx.leer, semana) : error(textoDeEscritura(r.status, r.error), { rechazadas });
+        return r.status === 409
+            ? await conPlanVigente(ctx.leer, semana)
+            : error(textoDeEscritura(r.status, r.error, motivoPlan(r.detalle, items)), { rechazadas });
     }
     const planFinal = obj(r.data);
     const p = planMcp(planFinal);
     return {
         ok: true, semana, plan_id: p.plan_id, revision: p.revision, estado_plan: p.estado, cambiadas: items.length, quitadas: borrar.length,
         casillas: p.casillas, ...(await veredicto(ctx, planFinal, perfil)), rechazadas,
+        ...(aceptado
+            ? { aviso_aceptado: "El menú estaba aceptado: ha vuelto a borrador y la Compra ya refleja el cambio. Pregunta a la persona si lo vuelves a aceptar (aceptar_menu, solo con su sí explícito)." }
+            : {}),
     };
 };
 
@@ -121,7 +140,7 @@ export const registrarCambiar = (server: McpServer, env: Entorno): void => {
     server.registerTool("cambiar_casillas", {
         title: "Cambiar casillas del borrador",
         description:
-            `Cambia casillas concretas de un borrador (una semana por llamada). Pasa plan_id y expected_revision (la revision que acabas de leer o guardar). Solo cambia casillas libres o marcadas por la persona para cambiar (estado rejected); NO toca las bloqueadas (locked) ni las que ya tienen un plato: esas vuelven en \`rechazadas\` con el motivo. Con quitar: true vacía una casilla rechazada. No sirve con un menú ya aceptado. Si el plan cambió desde que lo viste (otra revisión), no escribe y devuelve plan_vigente: vuelve a mostrárselo a la persona antes de repetir. Después comprueba alergias, dietas y personas fuera y devuelve los conflictos. Las recetas o platos de fuera se guardan antes con guardar_receta. ${AVISO_DATOS}`,
+            `Cambia casillas concretas de un borrador (una semana por llamada). Pasa plan_id y expected_revision (la revision que acabas de leer o guardar). Solo cambia casillas libres o marcadas por la persona para cambiar (estado rejected); NO toca las bloqueadas (locked) ni las que ya tienen un plato: esas vuelven en \`rechazadas\` con el motivo. Con quitar: true vacía una casilla rechazada. No sirve con un menú ya aceptado ni para pisar platos ya puestos: para eso, editar_menu. Si el plan cambió desde que lo viste (otra revisión), no escribe y devuelve plan_vigente: vuelve a mostrárselo a la persona antes de repetir. Después comprueba alergias, dietas y personas fuera y devuelve los conflictos. Las recetas o platos de fuera se guardan antes con guardar_receta. ${AVISO_DATOS}`,
         inputSchema: z.object({
             hogar: campoHogar,
             timezone: campoZona,
@@ -140,4 +159,30 @@ export const registrarCambiar = (server: McpServer, env: Entorno): void => {
         }),
         annotations: ANOTACIONES_ESCRITURA,
     }, ({ hogar, timezone, ...resto }) => escribirEnHogar(env, { hogar, timezone }, (ctx) => cambiarCasillas(ctx, resto)));
+};
+
+export const registrarEditarMenu = (server: McpServer, env: Entorno): void => {
+    server.registerTool("editar_menu", {
+        title: "Editar o reemplazar casillas del menú",
+        description:
+            `Cambia, reemplaza o vacía casillas de una semana (una semana por llamada), estén libres u ocupadas: úsala cuando la persona te pida cambiar platos ya puestos (p. ej. «cambia la milanesa del lunes por lentejas»). Pasa plan_id y expected_revision (la revision que acabas de leer). Nunca toca las casillas bloqueadas (locked): vuelven en \`rechazadas\`. Con quitar: true vacía la casilla. Si el menú de esa semana ya está ACEPTADO, solo lo cambia con menu_aceptado: true, y eso solo si la persona te ha pedido expresamente en esta conversación cambiar ese menú aceptado (si no, pregúntale antes); al cambiarlo vuelve a borrador, la Compra se actualiza y tendrás que preguntar si lo vuelves a aceptar. Si el plan cambió desde que lo leíste, no escribe y devuelve plan_vigente. Después comprueba alergias, dietas y personas fuera. Para varias semanas, una llamada por semana. ${AVISO_DATOS}`,
+        inputSchema: z.object({
+            hogar: campoHogar,
+            timezone: campoZona,
+            plan_id: z.number().int().positive().describe("Id del plan (leer_semana o guardar_borrador)."),
+            expected_revision: z.number().int().nonnegative().describe("Revisión del plan que acabas de leer."),
+            menu_aceptado: z.boolean().optional().describe("true SOLO si la persona ha pedido expresamente cambiar un menú ya aceptado."),
+            cambios: z.array(z.object({
+                fecha: z.string().describe("AAAA-MM-DD, dentro de la semana del plan."),
+                franja: z.enum(FRANJAS),
+                tipo: z.enum(["receta", "texto", "sobras", "fuera"]).optional(),
+                receta_id: z.number().int().positive().optional(),
+                titulo: z.string().optional().describe("Obligatorio si el tipo es texto."),
+                raciones: z.number().int().positive().optional(),
+                personas: z.array(z.number().int().positive()).optional(),
+                quitar: z.boolean().optional().describe("true: vacía la casilla."),
+            })).describe("Casillas a cambiar."),
+        }),
+        annotations: ANOTACIONES_ESCRITURA,
+    }, ({ hogar, timezone, ...resto }) => escribirEnHogar(env, { hogar, timezone }, (ctx) => cambiarCasillas(ctx, resto, { reemplazar: true })));
 };

@@ -11,6 +11,7 @@ import {
 import type { Obj } from "../../../_shared/homita/menus.ts";
 import { claveCasilla, itemDe, MAX_PLATOS, tipoApi, TIPOS_MCP, validarPlatos } from "../../../_shared/homita/menus-escritura.ts";
 import type { Plato, TipoMcp } from "../../../_shared/homita/menus-escritura.ts";
+import { motivoPlan } from "../../../_shared/homita/util-escritura.ts";
 import { textoDeEscritura } from "../../errores.ts";
 import type { Entorno } from "../../entorno.ts";
 import { ANOTACIONES_ESCRITURA, AVISO_DATOS, campoHogar, campoZona, escribirEnHogar } from "../comun.ts";
@@ -152,7 +153,7 @@ export const guardarBorrador = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
             if (!r.ok) {
                 const base = r.status === 409
                     ? await conPlanVigente(ctx.leer, semana)
-                    : { error: textoDeEscritura(r.status, r.error) };
+                    : { error: textoDeEscritura(r.status, r.error, motivoPlan(r.detalle, items)) };
                 semanas.push({ semana, estado: "fallo", ...base });
                 continue;
             }

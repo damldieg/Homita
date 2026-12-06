@@ -4,6 +4,7 @@ import { z } from "../deps.ts";
 import type { Leer, LecturaCtx } from "../../_shared/homita/tipos.ts";
 import { ErrorEntrada } from "../../_shared/homita/tipos.ts";
 import type { EscribirFn } from "../../_shared/homita/escritor.ts";
+import { motivoPlan } from "../../_shared/homita/util-escritura.ts";
 import type { RespuestaEscritura } from "../../_shared/homita/util-escritura.ts";
 import { ZONA_POR_DEFECTO } from "../entorno.ts";
 import type { Entorno } from "../entorno.ts";
@@ -40,7 +41,7 @@ export const validTimezone = (tz: unknown): tz is string => {
 /** Traduce un error de la lectura a un resultado de herramienta, sin detalles internos. */
 export const errorDe = (e: unknown): ResultadoTool => {
     if (e instanceof ErrorApi) return errorTool(textoDeEstado(e.status));
-    if (e instanceof ErrorEscritura) return errorTool(textoDeEscritura(e.status, e.detalle));
+    if (e instanceof ErrorEscritura) return errorTool(textoDeEscritura(e.status, e.detalle, motivoPlan(e.codigo)));
     if (e instanceof ErrorEntrada) return errorTool(e.message);
     console.error("mcp: error inesperado en una lectura");
     return errorTool(textoDeEstado(500));
@@ -99,7 +100,7 @@ export interface OpcionesEscritura {
 
 /** Datos de una escritura correcta; si falló, lanza `ErrorEscritura` (la traduce `errorDe`). */
 export const datosDe = (r: RespuestaEscritura): unknown => {
-    if (!r.ok) throw new ErrorEscritura(r.status, r.error);
+    if (!r.ok) throw new ErrorEscritura(r.status, r.error, r.detalle);
     return r.data;
 };
 

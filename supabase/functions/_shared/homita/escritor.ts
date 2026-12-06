@@ -79,7 +79,10 @@ const respuesta = async (res: Response): Promise<RespuestaEscritura> => {
     const error = data !== null && typeof data === "object" && typeof (data as { error?: unknown }).error === "string"
         ? (data as { error: string }).error
         : undefined;
-    return { ok: res.ok, status: res.status, data, ...(error !== undefined ? { error } : {}) };
+    const detalle = data !== null && typeof data === "object" && typeof (data as { detail?: unknown }).detail === "string"
+        ? (data as { detail: string }).detail
+        : undefined;
+    return { ok: res.ok, status: res.status, data, ...(error !== undefined ? { error } : {}), ...(detalle !== undefined ? { detalle } : {}) };
 };
 
 /** Escritor con el JWT, el uid y la zona del usuario sobre una lista blanca. Lo que no esté en `rutas` no se llama. */
