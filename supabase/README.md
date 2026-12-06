@@ -801,6 +801,13 @@ cargar varias veces sin duplicar.
 Errores nuevos de las RPC (la Edge los mapea): `Invalid recipe`, `Invalid food`, `Invalid meal plan`
 (400), `Stale meal plan revision` y `Meal plan exists` (409, ver `_shared/errors.ts`).
 
+**0059 (mcp-recetas-presupuesto).** `Invalid meal plan` lleva en `detail` el código del caso (`recipe_not_found:2`,
+`slot_taken`, `plan_accepted`…; lista en la cabecera de la migración), aditivo: `{error, detail}`. Una receta
+precargada en una casilla se copia al hogar (`recipe.source_recipe_id`) y la casilla usa la copia; `list_recipes` ya
+no repite la común. Ruta nueva `POST /recipe/copy {id}` (201). `PATCH /meal/plan/items` admite `edit_accepted` (solo el
+MCP, a petición expresa). `PATCH /meal/profile` y `/meal/profile/member` ignoran `timezone` del body. Rollback:
+`scripts/supabase/rollback/rollback_0059.sql` (las copias se quedan como recetas del hogar).
+
 ## Compra del menú (0045)
 
 `migrations/0045_menus_compra.sql` (change `menus-compra`, fase 3 del planificador) añade la Compra: una

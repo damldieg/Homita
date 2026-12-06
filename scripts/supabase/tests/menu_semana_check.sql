@@ -843,7 +843,9 @@ begin
             case when to_regprocedure('create_recipe(text,integer,integer,jsonb,jsonb,jsonb,uuid,text)') is not null
                  then 'create_recipe(text,integer,integer,jsonb,jsonb,jsonb,uuid,text)'
                  else 'create_recipe(text,integer,integer,jsonb,jsonb,jsonb)' end, 'update_recipe(bigint,jsonb)', 'delete_recipe(bigint)',
-            'get_meal_plan(date)', case when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text)') is not null
+            'get_meal_plan(date)', case when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean)') is not null
+                 then 'upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean)'
+                 when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text)') is not null
                  then 'upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text)'
                  else 'upsert_meal_plan_items(date,integer,jsonb,bigint[])' end, 'accept_meal_plan(bigint,integer)',
             'archive_meal_plan(bigint,integer)', 'copy_meal_plan_week(date,date)', 'check_meal_plan(bigint)', 'get_meals_today(date)'] loop
