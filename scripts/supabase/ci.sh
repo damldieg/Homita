@@ -540,6 +540,11 @@ expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos 
 # (los casos de conversión de contract_check necesitan 0057 puesta: el contract «tras reaplicar 0056» se
 # mueve tras la reaplicación de 0057). Sin contract sobre el esquema revertido: la Edge nueva lee
 # calendar.type/defaults.
+# rollback_0057 y rollback_0056 abortan (guarda LIFO) con cualquier fila posterior en schema_migrations. 0059
+# (menús) no toca nada de calendario, así que su fila se aparta solo durante esta ida y vuelta (solo BD local)
+# y se vuelve a registrar al salir; su propia ida y vuelta va más abajo, junto a la de 0048.
+run "SQL aparta la fila '0059' (ida y vuelta 0057/0056)" sql-hide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
+    "delete from supabase_migrations.schema_migrations where version = '0059'"
 run "SQL calendar_conversion_rollback_check" sql-rb0057 sql_expanded "$HERE/scripts/supabase/tests/calendar_conversion_rollback_check.sql"
 rb57_ok=1
 for i in 1 2 3 4; do grep -Eq "ok RCV$i([^0-9]|\$)" "$OUT/sql-rb0057.log" || rb57_ok=0; done
@@ -577,6 +582,8 @@ if [ "$rb57_ok" = 1 ]; then
 else
     FAILED+=("ida y vuelta 0057 (rollback_0057 no quedó en verde; no se toca 0056: la BD local queda a medias, repetir ci.sh)")
 fi
+run "SQL vuelve a registrar la fila '0059'" sql-unhide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
+    "insert into supabase_migrations.schema_migrations (version, statements, name) values ('0059', null, 'menus_recetas_comunes_y_errores') on conflict (version) do nothing"
 
 # 0055 (compra de pantalla) depende de 0050: se revierte antes que su rollback y se reaplica tras su reaplicación final.
 run "SQL 0055 rollback (LIFO antes de 0050)" sql-rb0055-b sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
