@@ -31,7 +31,11 @@ fun TasksScreen(state: UiState, onToggle: (Task) -> Unit) {
     val lists = all.groupBy { it.task_list_id }.values.map { TaskPriorityView.sortWithinList(it) }
     ScreenPadding {
         if (lists.isEmpty()) {
-            EmptyState(Icons.Outlined.TaskAlt, Palette.Online, "Todo hecho", "No quedan tareas pendientes en las listas del dashboard", Modifier.fillMaxSize(), large = true)
+            if (state.noDisplayTaskLists) {
+                EmptyState(Icons.Outlined.Checklist, Palette.Online, NO_TASK_LISTS_TITLE, CHOOSE_IN_APP, Modifier.fillMaxSize(), large = true)
+            } else {
+                EmptyState(Icons.Outlined.TaskAlt, Palette.Online, "Todo hecho", "No quedan tareas pendientes en las listas del dashboard", Modifier.fillMaxSize(), large = true)
+            }
             return@ScreenPadding
         }
         val width = if (lists.size <= 4) null else 480

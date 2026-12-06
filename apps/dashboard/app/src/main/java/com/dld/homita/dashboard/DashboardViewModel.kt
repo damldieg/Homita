@@ -98,6 +98,12 @@ data class UiState(
     val dismissedDue: Set<String> = emptySet(),
     /** Vinculación de la pantalla con el hogar (sin sesión): código a la vista o estado de espera. */
     val pairing: PairingState = PairingState.Idle,
+    /**
+     * Pantalla del hogar sin calendarios o sin listas elegidos (según `GET /display/config`): Hoy y Tareas dicen dónde
+     * elegirlos en vez de «Sin eventos» o «Todo hecho». false con cuenta personal o sin configuración leída.
+     */
+    val noDisplayCalendars: Boolean = false,
+    val noDisplayTaskLists: Boolean = false,
     /** Acceso técnico (formulario de email y contraseña), tras cinco toques en el logo (Q4). */
     val technical: Boolean = false,
     /** Último resultado de cada dato remoto, para Ajustes → Diagnóstico (N6). */
@@ -340,13 +346,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     /** La configuración del hogar manda: brillo, horario y ubicación de la pantalla se guardan como los de la app. */
     private fun applyDisplayConfig(config: DisplayConfig) {
         configFetchedAt = System.currentTimeMillis()
-        val settings = config.settings ?: return
-        store.brightness = settings.brightness?.toFloat()?.coerceIn(0.05f, 1f)
-        settings.schedule?.let { store.schedule = it }
-        settings.location?.let { store.location = it }
-        _state.update { it.copy(brightness = store.brightness, schedule = store.schedule, location = store.location) }
-        ScreenSchedule.reschedule(getApplication())
-        // Una selección nueva de calendarios o listas cambia el contenido: se descarga ya, sin esperar a caducar
+        _state.update {
+            it.copy(noDisplayCalendars = config.calendar_ids.isNullOrEmpty(), noDisplayTaskLists = config.task_list_ids.isNullOrEmpty())
+        }
+        config.settings?.let { settings ->
+            store.brightness = settings.brightness?.toFloat()?.coerceIn(0.05f, 1f)
+            settings.schedule?.let { store.schedule = it }
+            settings.location?.let { store.location = it }
+            _state.update { it.copy(brightness = store.brightness, schedule = store.schedule, location = store.location) }
+            ScreenSchedule.reschedule(getApplication())
+        }
+        // Una selección nueva de calendarios o listas cambia el contenido: se descarga ya, sin esperar a caducar.
+        // Va fuera de los ajustes: una pantalla sin ajustes también debe ver su selección nueva.
         refreshNow()
     }
 
@@ -751,6 +762,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 token = null,
                 sessionExpired = expired,
                 pairing = PairingState.Idle,
+                noDisplayCalendars = false,
+                noDisplayTaskLists = false,
                 pending = if (expired) it.pending else emptyMap(),
                 queued = if (expired) it.queued else emptyMap(),
                 personFilter = null
