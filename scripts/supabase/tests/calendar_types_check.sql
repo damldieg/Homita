@@ -7,10 +7,10 @@
 -- como en link_complete de 0049); hogar B (985002) con X admin y una persona PB.
 --
 -- CT1  calendar_type: SUBCONJUNTO 0056 (general y birthday presentes y primeros por sort, ≥ 2 filas,
---      sin exigir el total: CT corre con 0056+0057 solas y con 0058 aplicada; el catálogo exacto de 8
+--      sin exigir el total: CT corre con 0056+0057 solas y con 0060 aplicada; el catálogo exacto de 8
 --      lo aserta calendar_catalog_check.sql CAT1); SELECT para authenticated, nada para anon.
 -- CT2  authenticated no escribe calendar_type (42501); helpers internos sin EXECUTE para authenticated
---      (fn_event_end_required, 0058, solo existe con 0058 aplicada, con su trigger trg_event_end_required);
+--      (fn_event_end_required, 0060, solo existe con 0060 aplicada, con su trigger trg_event_end_required);
 --      fn_event_alarm_effective sí (la usa get_events, invoker).
 -- CT3  columnas y checks nuevos (calendar.type/defaults, event.*, event_user.alarm_off).
 -- CT4  create_calendar: tipo explícito (color del tipo), tipo desconocido, share inválido, sin tipo = general,
@@ -159,7 +159,7 @@ declare
     v_codes text[];
 begin
     select array_agg(code order by sort) into v_codes from calendar_type;
-    -- 0058: CT corre con 0056+0057 solas (2 tipos) y con 0058 aplicada (8). Solo se exige el subconjunto
+    -- 0060: CT corre con 0056+0057 solas (2 tipos) y con 0060 aplicada (8). Solo se exige el subconjunto
     -- 0056: general y birthday presentes y primeros por sort, ≥ 2 filas, sin exigir el total.
     if v_codes is null or cardinality(v_codes) < 2
        or v_codes[1:2] is distinct from array['general', 'birthday'] then
@@ -199,8 +199,8 @@ begin
             raise exception 'calendar_types CT2: % ejecutable por authenticated/anon', f;
         end if;
     end loop;
-    -- (R2-03) 0058: fn_event_end_required (trigger) solo existe con 0058 aplicada; si está, sin EXECUTE
-    -- para authenticated/anon y con su trigger trg_event_end_required; sin 0058, ni función ni trigger.
+    -- (R2-03) 0060: fn_event_end_required (trigger) solo existe con 0060 aplicada; si está, sin EXECUTE
+    -- para authenticated/anon y con su trigger trg_event_end_required; sin 0060, ni función ni trigger.
     if to_regprocedure('public.fn_event_end_required()') is not null then
         if has_function_privilege('authenticated', 'fn_event_end_required()', 'execute')
            or has_function_privilege('anon', 'fn_event_end_required()', 'execute') then
@@ -208,12 +208,12 @@ begin
         end if;
         if not exists (select 1 from pg_trigger
                        where tgrelid = 'public.event'::regclass and tgname = 'trg_event_end_required') then
-            raise exception 'calendar_types CT2: falta trg_event_end_required con 0058 aplicada';
+            raise exception 'calendar_types CT2: falta trg_event_end_required con 0060 aplicada';
         end if;
     else
         if exists (select 1 from pg_trigger
                    where tgrelid = 'public.event'::regclass and tgname = 'trg_event_end_required') then
-            raise exception 'calendar_types CT2: trg_event_end_required sin 0058 aplicada';
+            raise exception 'calendar_types CT2: trg_event_end_required sin 0060 aplicada';
         end if;
     end if;
     if not has_function_privilege('authenticated', 'fn_event_alarm_effective(bigint,boolean,integer,boolean,integer,jsonb,jsonb)', 'execute')
@@ -251,7 +251,7 @@ begin
     if (select count(*) from calendar_type) < 2 then
         raise exception 'calendar_types CT2: authenticated no lee el catálogo';
     end if;
-    raise notice 'ok CT2: authenticated lee calendar_type y no lo escribe (42501); helpers internos sin EXECUTE (fn_event_end_required solo con 0058); RPC nuevas sin anon';
+    raise notice 'ok CT2: authenticated lee calendar_type y no lo escribe (42501); helpers internos sin EXECUTE (fn_event_end_required solo con 0060); RPC nuevas sin anon';
 end $$;
 rollback;
 

@@ -122,7 +122,7 @@ public struct CalendarFormModel {
     /// Opciones de aviso por defecto (minutos) y etiqueta legible.
     public static let alarmMinuteOptions: [Int] = [0, 5, 10, 15, 30, 60, 120, 1440]
 
-    /// Línea de una tarjeta de tipo de la cuadrícula del alta (T11, 0058), derivada solo del
+    /// Línea de una tarjeta de tipo de la cuadrícula del alta (T11, 0060), derivada solo del
     /// catálogo (sin tabla fija por código): repetición, «todo el día» y el aviso por defecto con
     /// su etiqueta legible (T10). Sin defaults → «Sin repetición».
     public static func typeBlurb(for type: CalendarTypeEntry) -> String {

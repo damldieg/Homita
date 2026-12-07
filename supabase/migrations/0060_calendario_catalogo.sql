@@ -1,4 +1,4 @@
--- 0058_calendario_catalogo.sql — change calendario-tipos-catalogo (fase 06 de tipos de calendario).
+-- 0060_calendario_catalogo.sql — change calendario-tipos-catalogo (fase 06 de tipos de calendario).
 -- Siembra 6 tipos nuevos en calendar_type (anniversary, health, school, vacation, bills, pet) con los
 -- defaults y fields de la tabla «Catálogo de tipos predefinidos» del informe (docs/calendario-tipos/).
 -- ADITIVO: no toca tablas, columnas, firmas ni create_event/update_event (0056/0057 intactas; D-008).
@@ -26,7 +26,7 @@
 -- fn_validate_calendar_defaults NO se amplía (lista cerrada): los defaults sembrados solo usan
 -- recurrence, all_day, alarm y title_template.
 --
--- Reversa: scripts/supabase/rollback/rollback_0058.sql (borra SOLO los 6 tipos sin calendarios; si
+-- Reversa: scripts/supabase/rollback/rollback_0060.sql (borra SOLO los 6 tipos sin calendarios; si
 -- alguno está en uso, deja todo y avisa; restaura los cuerpos 0056 de las dos funciones). Se aplica
 -- ANTES de rollback_0057/0056 (orden LIFO). Orden de despliegue: BD → Edge → iOS; rollback inverso
 -- (iOS/Edge toleran tipos ausentes y number/end_date desconocidos). Nada en producción desde aquí.
@@ -76,7 +76,7 @@ on conflict (code) do nothing;
 
 -- ─────────────────── (b) Validación de details ───────────────────
 
--- Cuerpo de 0056 (misma firma) + tres ramas 0058: number, kind 'pet' en person y salto del marcador
+-- Cuerpo de 0056 (misma firma) + tres ramas 0060: number, kind 'pet' en person y salto del marcador
 -- end_date. Obligatorios → '<Tipo> <clave> is required'; text 1..max; year 1900..año actual; person =
 -- persona del MISMO hogar (y mascota si el campo trae kind 'pet'); number ≥ 0 y ≤ 1e9.
 create or replace function fn_validate_event_details(p_type text, p_home_id bigint, p_details jsonb) returns void
@@ -107,7 +107,7 @@ begin
         where ct.code = p_type order by f.ord
     loop
         v_key := v_field ->> 'key';
-        -- 0058: el marcador {"type":"end_date"} NO es un detail: el fin va en la columna end_date y lo
+        -- 0060: el marcador {"type":"end_date"} NO es un detail: el fin va en la columna end_date y lo
         -- exige trg_event_end_required; nunca se valida (ni se exige) como clave de details.
         if v_field ->> 'type' = 'end_date' then
             continue;
@@ -134,7 +134,7 @@ begin
                 raise exception 'Invalid details' using errcode = 'P0001';
             end if;
         elsif v_field ->> 'type' = 'number' then
-            -- 0058: número (json finito) ≥ 0 y ≤ 1e9 (importe de Pagos, coste de Vacaciones)
+            -- 0060: número (json finito) ≥ 0 y ≤ 1e9 (importe de Pagos, coste de Vacaciones)
             if jsonb_typeof(v_val) <> 'number' then
                 raise exception 'Invalid details' using errcode = 'P0001';
             end if;
@@ -147,7 +147,7 @@ begin
                 raise exception 'Invalid person' using errcode = 'P0001';
             end if;
             v_num := (v_val #>> '{}')::numeric;
-            -- 0058: con "kind":"pet" la persona debe ser además mascota del hogar
+            -- 0060: con "kind":"pet" la persona debe ser además mascota del hogar
             -- (person.home_member_id → home_member.kind = 'pet'; 0012:52,61).
             if v_num <> trunc(v_num) or v_num < 1 or v_num > 9223372036854775807
                or not exists (select 1 from person p where p.id = v_num::bigint and p.home_id = p_home_id
@@ -162,7 +162,7 @@ end $$;
 
 -- ─────────────────── (c) Título con nombre de persona ───────────────────
 
--- Cuerpo de 0056 + placeholder 0058 `{clave.name}`: si details->clave es un número, sustituye por el
+-- Cuerpo de 0056 + placeholder 0060 `{clave.name}`: si details->clave es un número, sustituye por el
 -- name de esa persona ('' si no existe o no es número). Pasa a stable security definer porque lee
 -- person (seguro: create_event valida antes que la persona es del mismo hogar; sin EXECUTE para
 -- authenticated/anon, como el resto de helpers). `{clave}` sigue igual; vacío → null.
@@ -180,7 +180,7 @@ begin
             coalesce(case when jsonb_typeof(p_details -> v_key) in ('string', 'number', 'boolean')
                           then p_details ->> v_key end, ''));
     end loop;
-    -- 0058: {clave.name} → person.name del id en details.clave (clave ≠ 'name': no choca con el
+    -- 0060: {clave.name} → person.name del id en details.clave (clave ≠ 'name': no choca con el
     -- {name} de birthday).
     for v_key in select distinct m[1] from regexp_matches(p_template, '\{([A-Za-z0-9_]+)\.name\}', 'g') m loop
         v_out := replace(v_out, '{' || v_key || '.name}',
@@ -194,7 +194,7 @@ end $$;
 -- ─────────────────── (d) Fin obligatorio por tipo ───────────────────
 
 -- Lee el marcador end_date (end_required) del tipo del calendario del evento nuevo: si el tipo exige
--- fin y NEW.end_date es null → '<Tipo> end_date is required' (P0001). Sin marcador o sin 0058: no-op.
+-- fin y NEW.end_date es null → '<Tipo> end_date is required' (P0001). Sin marcador o sin 0060: no-op.
 create or replace function fn_event_end_required() returns trigger
 language plpgsql stable security definer set search_path = public as $$
 declare

@@ -186,16 +186,16 @@ public struct CalendarTypeEntry: Codable, Equatable, Identifiable {
     public var id: String { code }
 }
 
-/// Tipo de un campo de `CalendarTypeEntry.fields` (`text`, `person`, `year`; 0058 añade `number`
+/// Tipo de un campo de `CalendarTypeEntry.fields` (`text`, `person`, `year`; 0060 añade `number`
 /// y el marcador `end_date`). Un valor desconocido se conserva como `.unknown(raw)` sin romper la
 /// decodificación del catálogo.
 public enum CalendarFieldType: Equatable, Sendable {
     case text
     case person
     case year
-    /// 0058: número finito ≥ 0 (coste, importe).
+    /// 0060: número finito ≥ 0 (coste, importe).
     case number
-    /// 0058: marcador de fin del evento (no es un detail; el valor va en la columna `end_date`).
+    /// 0060: marcador de fin del evento (no es un detail; el valor va en la columna `end_date`).
     case endDate
     case unknown(String)
 
@@ -235,18 +235,18 @@ extension CalendarFieldType: Codable {
 }
 
 /// Campo del formulario por tipo (`calendar_type.fields`): `key`/`type` + `required`/`max` (0056)
-/// y `label`/`kind`/`end_required` (0058). El marcador `end_date` no lleva `required` (no es un
+/// y `label`/`kind`/`end_required` (0060). El marcador `end_date` no lleva `required` (no es un
 /// detail): `endRequired` decide si el fin es obligatorio.
 public struct CalendarTypeField: Codable, Equatable, Sendable {
     public let key: String
     public let type: CalendarFieldType
     public let required: Bool?
     public let max: Int?
-    /// Etiqueta en español del campo (0058); la UI cae a la clave si falta.
+    /// Etiqueta en español del campo (0060); la UI cae a la clave si falta.
     public let label: String?
-    /// Solo en `person` (0058): `"pet"` exige una persona mascota del hogar.
+    /// Solo en `person` (0060): `"pet"` exige una persona mascota del hogar.
     public let kind: String?
-    /// Solo en el marcador `end_date` (0058): fin obligatorio del evento.
+    /// Solo en el marcador `end_date` (0060): fin obligatorio del evento.
     public let endRequired: Bool?
 
     private enum CodingKeys: String, CodingKey {

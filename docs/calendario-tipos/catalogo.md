@@ -1,9 +1,9 @@
-# Catálogo de tipos de calendario (fase 06, migración 0058)
+# Catálogo de tipos de calendario (fase 06, migración 0060)
 
-Estado del catálogo completo de `calendar_type` tras `supabase/migrations/0058_calendario_catalogo.sql`
+Estado del catálogo completo de `calendar_type` tras `supabase/migrations/0060_calendario_catalogo.sql`
 (change `calendario-tipos-catalogo`). **Nada se ha aplicado en producción**: la migración corre en el
 stack local y en el CI; en prod la aplica el merge a `master` (D-022) con la guía de
-`supabase/DEPLOY_0058.md`.
+`supabase/DEPLOY_0060.md`.
 
 El aviso es único por evento (D-026) y va en minutos: con `all_day`, minutos antes de la hora ancla
 (9:00 por defecto; 1440 = día antes a las 9:00, 780 = día antes a las 20:00, 10080 = 7 días antes);
@@ -36,21 +36,21 @@ Notas de diseño (decididas con Damian, 2026-12-02):
 
 ## Comandos
 
-Nada de esto se ejecuta en producción desde el build; en prod, ver `supabase/DEPLOY_0058.md`
+Nada de esto se ejecuta en producción desde el build; en prod, ver `supabase/DEPLOY_0060.md`
 (cada paso requiere confirmación explícita del usuario).
 
 ```sh
-# Aplicar en local (orden de migración 0056 → 0057 → 0058)
+# Aplicar en local (orden de migración 0056 → 0057 → 0060)
 supabase db reset                # aplica supabase/migrations/ sobre la BD local
 
-# Revertir (orden LIFO: rollback_0058 ANTES que rollback_0057/rollback_0056)
-psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0058.sql
+# Revertir (orden LIFO: rollback_0060 ANTES que rollback_0057/rollback_0056)
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0060.sql
 ```
 
-`rollback_0058.sql` es idempotente, no pierde datos y va en una transacción: borra **solo los 6 tipos
-sin calendarios**; si alguno sigue con calendarios, no toca nada (la lógica de 0058 sigue haciendo
+`rollback_0060.sql` es idempotente, no pierde datos y va en una transacción: borra **solo los 6 tipos
+sin calendarios**; si alguno sigue con calendarios, no toca nada (la lógica de 0060 sigue haciendo
 falta) y avisa con NOTICE. Solo si no queda ninguno de los 6 quita el trigger y `fn_event_end_required`
-y restaura los cuerpos 0056 de `fn_validate_event_details` y `fn_render_event_title`. La fila `'0058'`
+y restaura los cuerpos 0056 de `fn_validate_event_details` y `fn_render_event_title`. La fila `'0060'`
 de `schema_migrations` no se borra. Despliegue: BD → Edge (Kito/MCP; la `api` no cambia) → iOS;
 rollback inverso (clientes y Edge toleran tipos ausentes).
 

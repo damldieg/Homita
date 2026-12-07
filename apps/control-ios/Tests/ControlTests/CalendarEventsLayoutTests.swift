@@ -161,7 +161,7 @@ final class CalendarEventsLayoutTests: XCTestCase {
         XCTAssertNil(CalendarWeekLayout.typeIconName(for: general, types: [birthdayType]), "sin tipo no hay icono")
     }
 
-    /// T8 (0058): los 8 iconos del catálogo pasan la lista blanca; uno desconocido cae a `calendar`.
+    /// T8 (0060): los 8 iconos del catálogo pasan la lista blanca; uno desconocido cae a `calendar`.
     func testTypeIconNameWhitelistForCatalog() {
         let icons: [String: String] = [
             "general": "calendar", "birthday": "gift", "anniversary": "heart", "health": "cross.case",

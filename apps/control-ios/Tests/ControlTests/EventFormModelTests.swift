@@ -133,9 +133,9 @@ final class EventFormModelTests: XCTestCase {
         XCTAssertEqual(unknown.config, .general)
     }
 
-    // MARK: - Catálogo 0058: configuración y validación por tipo
+    // MARK: - Catálogo 0060: configuración y validación por tipo
 
-    /// Tipos nuevos de 0058 (semilla de la migración, ver `0058_calendario_catalogo.sql`).
+    /// Tipos nuevos de 0060 (semilla de la migración, ver `0060_calendario_catalogo.sql`).
     private func catalogType(_ code: String) -> CalendarTypeEntry {
         switch code {
         case "anniversary":
@@ -363,7 +363,7 @@ final class EventFormModelTests: XCTestCase {
         XCTAssertNil(EventFormModel.typeAlarmLabel(minutes: nil, allDay: true), "sin aviso definido")
     }
 
-    // MARK: - Estado de campos por tipo (T12, 0058): estado ↔ details
+    // MARK: - Estado de campos por tipo (T12, 0060): estado ↔ details
 
     func testNumberValueParsing() {
         XCTAssertEqual(EventFormModel.numberValue(from: " 12,5 "), 12.5)

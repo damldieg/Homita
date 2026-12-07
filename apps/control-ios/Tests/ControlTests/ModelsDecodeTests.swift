@@ -210,7 +210,7 @@ final class ModelsDecodeTests: XCTestCase {
         XCTAssertEqual(type.fields?[1].type, .unknown("futuro"))
     }
 
-    /// Catálogo completo de 0058 (general y birthday de 0056 + los 6 tipos nuevos): `number`,
+    /// Catálogo completo de 0060 (general y birthday de 0056 + los 6 tipos nuevos): `number`,
     /// `kind`, `label` y el marcador `end_date` con `end_required` true/false y sin `required`.
     func testCalendarTypeCatalogDecode() throws {
         let types = try decodeFixture([CalendarTypeEntry].self, """

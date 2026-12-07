@@ -1,5 +1,5 @@
--- calendar_catalog_check.sql — Catálogo de tipos de la fase 6 (0058_calendario_catalogo.sql, change
--- calendario-tipos-catalogo). Solo BD local, con 0058 aplicada:
+-- calendar_catalog_check.sql — Catálogo de tipos de la fase 6 (0060_calendario_catalogo.sql, change
+-- calendario-tipos-catalogo). Solo BD local, con 0060 aplicada:
 --   psql -v ON_ERROR_STOP=1 -f calendar_catalog_check.sql
 -- Cada bloque DO emite 'ok CATx: …' o aborta con 'calendar_catalog CATx: …'.
 --
@@ -7,7 +7,7 @@
 -- adult) y la mascota Rufo (home_member kind 'pet' sin cuenta, 0012:61; person.user_id = A).
 --
 -- CAT1  calendar_type: 8 filas EXACTAS y ordenadas por sort (general, birthday, anniversary, health,
---       school, vacation, bills, pet) con name/icon/color/defaults/fields de la semilla de 0058.
+--       school, vacation, bills, pet) con name/icon/color/defaults/fields de la semilla de 0060.
 -- CAT2  obligatorios por tipo: sin what/patient/child/destination/pet → '<Tipo> <clave> is required'
 --       y 0 eventos creados.
 -- CAT3  fin obligatorio por tipo (trigger): Vacation sin end_date → 'Vacation end_date is required'
@@ -30,7 +30,7 @@ begin
         raise exception 'calendar_catalog_check: 0056 no está aplicada (falta calendar_type)';
     end if;
     if not exists (select 1 from calendar_type where code = 'vacation') then
-        raise exception 'calendar_catalog_check: 0058 no está aplicada (falta vacation)';
+        raise exception 'calendar_catalog_check: 0060 no está aplicada (falta vacation)';
     end if;
 end $$;
 

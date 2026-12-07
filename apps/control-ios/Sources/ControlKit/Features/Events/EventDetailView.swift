@@ -103,7 +103,7 @@ private struct EventFormBody: View {
     @State private var year: String
     @State private var showDeleteConfirm = false
     @State private var isWorking = false
-    /// Estado de los campos del tipo (T12, 0058): texto por clave (text/number/year) y persona
+    /// Estado de los campos del tipo (T12, 0060): texto por clave (text/number/year) y persona
     /// elegida por clave (person). Los marcadores `end_date` van en la columna `end_date`.
     @State private var fieldTexts: [String: String]
     @State private var fieldPersons: [String: Int]
@@ -207,7 +207,7 @@ private struct EventFormBody: View {
 
     private var endDateString: String? {
         guard supportsEndDate, !config.isBirthday else { return nil }
-        // 0058: fin obligatorio del tipo (Vacaciones) → siempre presente, también en todo el día.
+        // 0060: fin obligatorio del tipo (Vacaciones) → siempre presente, también en todo el día.
         if config.endDateRequired { return PHPDateTime.formatDay(endDate) }
         return hasEndDate && !allDay ? PHPDateTime.formatDay(endDate) : nil
     }
@@ -240,7 +240,7 @@ private struct EventFormBody: View {
             details = EventDetails(name: birthdayName, person_id: birthdayMode == .person ? personId : nil,
                                    year: parsedYear)
         case .fields(_, let fields, _):
-            // 0058: cada campo con valor; nil si el usuario no rellenó ninguno.
+            // 0060: cada campo con valor; nil si el usuario no rellenó ninguno.
             details = EventFormModel.fieldDetails(fields: fields, texts: fieldTexts, persons: fieldPersons)
         case .general:
             details = nil
@@ -413,7 +413,7 @@ private struct EventFormBody: View {
     }
 
     private var titleField: some View {
-        // Con plantilla de título el backend lo genera (0058): opcional para los tipos nuevos.
+        // Con plantilla de título el backend lo genera (0060): opcional para los tipos nuevos.
         TextField(hasTitleTemplate ? "Título (opcional)" : "Título", text: $title)
             .font(HomitaFont.inter(20, weight: .semibold, relativeTo: .title3))
             .foregroundStyle(Palette.ink)
@@ -422,13 +422,13 @@ private struct EventFormBody: View {
             .padding(.vertical, 6)
     }
 
-    /// El tipo trae plantilla de título (`title_template`, 0058): el backend lo genera si va vacío.
+    /// El tipo trae plantilla de título (`title_template`, 0060): el backend lo genera si va vacío.
     private var hasTitleTemplate: Bool {
         if case .fields(_, _, let template) = config { return template != nil }
         return false
     }
 
-    // MARK: - Campos del tipo (T12, 0058)
+    // MARK: - Campos del tipo (T12, 0060)
 
     /// Filas de los `fields` del tipo: texto, número (teclado decimal), año y selector de persona
     /// (solo mascotas si el campo pide `kind "pet"`). El marcador `end_date` se pinta en
@@ -465,7 +465,7 @@ private struct EventFormBody: View {
     }
 
     /// Selector de persona de un campo: la lista del hogar completa, o solo mascotas si el campo
-    /// trae `kind "pet"` (Mascota, 0058). Una sola elegida por clave.
+    /// trae `kind "pet"` (Mascota, 0060). Una sola elegida por clave.
     private func personFieldSection(_ field: CalendarTypeField) -> some View {
         let eligible = EventFormModel.eligiblePersons(for: field, persons: persons.persons)
         return VStack(alignment: .leading, spacing: 0) {
@@ -605,7 +605,7 @@ private struct EventFormBody: View {
         }
     }
 
-    /// Fin obligatorio del tipo (0058, p. ej. Vacaciones): la fila marcada, sin interruptor.
+    /// Fin obligatorio del tipo (0060, p. ej. Vacaciones): la fila marcada, sin interruptor.
     private var requiredEndDateRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             HomitaDatePicker(title: "Fin · obligatorio", selection: $endDate, components: .date)

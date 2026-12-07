@@ -20,7 +20,7 @@ export const esTipo = (tipo: unknown): boolean =>
     typeof tipo === "string" && tipo !== "" && tipo !== "general";
 
 /** Claves obligatorias de los `fields` del tipo (p. ej. birthday → `["name"]`). El marcador `end_date`
- *  (fin por tipo, 0058) no es un detail: se excluye siempre, aunque trajera `required` heredado. */
+ *  (fin por tipo, 0060) no es un detail: se excluye siempre, aunque trajera `required` heredado. */
 export const camposRequeridos = (tipo: FilaTipo | undefined): string[] =>
     (tipo?.fields ?? [])
         .filter((f): f is Obj =>
@@ -46,7 +46,7 @@ export const descripcionTipos = (catalogo: FilaTipo[] | null | undefined): strin
     (catalogo ?? []).map((t) => `${t.code}: ${String(t.name ?? t.code)}`).join(", ");
 
 /** Título desde la plantilla del tipo: `{clave}` → `details.clave` (texto, número o booleano; si no, '') y,
- *  desde 0058, `{clave.name}` → nombre de la persona `details.clave` (si es un id; `nombres` lo resuelve y
+ *  desde 0060, `{clave.name}` → nombre de la persona `details.clave` (si es un id; `nombres` lo resuelve y
  *  sin él queda ''). Resultado vacío → `null` (espejo de `fn_render_event_title`). */
 export const renderTitulo = (
     template: string | null | undefined,

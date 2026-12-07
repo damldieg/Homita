@@ -134,7 +134,7 @@ final class CalendarFormModelTests: XCTestCase {
         XCTAssertEqual(CalendarFormModel.typeKey(for: "birthday"), "birthday")
     }
 
-    // MARK: - Cuadrícula de tipos (T11, 0058)
+    // MARK: - Cuadrícula de tipos (T11, 0060)
 
     /// Línea de la tarjeta, derivada solo del catálogo: repetición, todo el día y aviso (T10).
     func testTypeBlurb() {

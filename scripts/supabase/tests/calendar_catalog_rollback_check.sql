@@ -1,23 +1,23 @@
--- calendar_catalog_rollback_check.sql — rollback_0058.sql (change calendario-tipos-catalogo). Solo BD
--- local, con 0058 aplicada. ci.sh sustituye `-- @ROLLBACK:<fichero>@` por scripts/supabase/rollback/<fichero>
--- (por stdin). El rollback se CONFIRMA de verdad: tras este check la BD queda sin 0058 (6 tipos, trigger y
--- cuerpos 0058) hasta que se reaplique (calendar_catalog_reapply_check.sql), y sin la fila '0058' de
+-- calendar_catalog_rollback_check.sql — rollback_0060.sql (change calendario-tipos-catalogo). Solo BD
+-- local, con 0060 aplicada. ci.sh sustituye `-- @ROLLBACK:<fichero>@` por scripts/supabase/rollback/<fichero>
+-- (por stdin). El rollback se CONFIRMA de verdad: tras este check la BD queda sin 0060 (6 tipos, trigger y
+-- cuerpos 0060) hasta que se reaplique (calendar_catalog_reapply_check.sql), y sin la fila '0060' de
 -- supabase_migrations.schema_migrations (borrada aquí, solo BD local, para que la ida y vuelta de
 -- 0057/0056 no aborte por sus guardas LIFO; la reaplicación la reinserta).
 --
--- RCAT1 rollback_0057 aborta mientras '0058' esté registrada (guarda LIFO) y no toca nada.
--- RCAT2 con un calendario de un tipo nuevo: rollback_0058 NO borra nada (tipos, funciones y trigger se
+-- RCAT1 rollback_0057 aborta mientras '0060' esté registrada (guarda LIFO) y no toca nada.
+-- RCAT2 con un calendario de un tipo nuevo: rollback_0060 NO borra nada (tipos, funciones y trigger se
 --       quedan; NOTICE, sin error) y la lógica sigue viva (crear vacation sin fin → 'Vacation end_date
 --       is required'; md5 de las dos funciones intacto).
 -- RCAT3 sin calendarios: 6 filas borradas (quedan general y birthday), trigger y fn_event_end_required
 --       quitados y md5 de fn_validate_event_details/fn_render_event_title = cuerpos 0056. Lo esperado se
 --       MIDE en esta sesión: los cuerpos 0056 (literales, copiados abajo) se instalan un instante para
---       capturar su md5 y se devuelven los de 0058 (guardados antes) — sin constantes fuera de línea.
+--       capturar su md5 y se devuelven los de 0060 (guardados antes) — sin constantes fuera de línea.
 -- RCAT4 segunda ejecución idempotente: nada cambia.
--- RCAT5 fila '0058' de schema_migrations borrada (solo BD local; guard de cabecera) para rollback_0057/0056.
+-- RCAT5 fila '0060' de schema_migrations borrada (solo BD local; guard de cabecera) para rollback_0057/0056.
 --
 -- Precondición verificada al empezar: 0 calendarios de los 6 tipos nuevos (los checks anteriores —CAT y
--- contract— crean y limpian los suyos). Si quedase alguno, rollback_0058 dejaría los tipos (por diseño) y
+-- contract— crean y limpian los suyos). Si quedase alguno, rollback_0060 dejaría los tipos (por diseño) y
 -- RACT1 (count=2) fallaría más adelante: se aborta aquí antes de seguir.
 --
 -- Los rollbacks que deben abortar corren con ON_ERROR_STOP desactivado: la guarda aborta la transacción y
@@ -31,10 +31,10 @@ begin
         raise exception 'calendar_catalog_rollback_check: solo BD local (socket o loopback); servidor %', host(inet_server_addr());
     end if;
     if not exists (select 1 from calendar_type where code = 'vacation') then
-        raise exception 'calendar_catalog_rollback_check: 0058 no está aplicada';
+        raise exception 'calendar_catalog_rollback_check: 0060 no está aplicada';
     end if;
-    if not exists (select 1 from supabase_migrations.schema_migrations where version = '0058') then
-        raise exception 'calendar_catalog_rollback_check: la fila ''0058'' no está registrada (db reset)';
+    if not exists (select 1 from supabase_migrations.schema_migrations where version = '0060') then
+        raise exception 'calendar_catalog_rollback_check: la fila ''0060'' no está registrada (db reset)';
     end if;
     if exists (select 1 from calendar c
                where c.type in ('anniversary', 'health', 'school', 'vacation', 'bills', 'pet')) then
@@ -82,8 +82,8 @@ $$;
 
 select pg_temp.clean();
 
--- ── Cuerpos 0058 guardados (se devuelven tras medir los 0056) ──
-create temp table rcat_fn (sig text primary key, md5_0058 text not null, def_0058 text not null);
+-- ── Cuerpos 0060 guardados (se devuelven tras medir los 0056) ──
+create temp table rcat_fn (sig text primary key, md5_0060 text not null, def_0060 text not null);
 insert into rcat_fn
 select p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)), pg_get_functiondef(p.oid)
 from pg_proc p
@@ -96,7 +96,7 @@ begin
     end if;
 end $$;
 
--- ── Md5 esperado de los cuerpos 0056: se instalan un instante (literales de 0056) y se devuelven los 0058 ──
+-- ── Md5 esperado de los cuerpos 0056: se instalan un instante (literales de 0056) y se devuelven los 0060 ──
 -- fn_validate_event_details: cuerpo LITERAL de 0056_calendario_tipos.sql.
 create or replace function fn_validate_event_details(p_type text, p_home_id bigint, p_details jsonb) returns void
 language plpgsql stable security definer set search_path = public as $$
@@ -185,13 +185,13 @@ from pg_proc p
 where p.pronamespace = 'public'::regnamespace
   and p.proname in ('fn_validate_event_details', 'fn_render_event_title');
 
--- devolver los cuerpos 0058 (los de antes de la medida)
+-- devolver los cuerpos 0060 (los de antes de la medida)
 do $rc$
 declare
     r record;
 begin
-    for r in select def_0058 from rcat_fn order by sig loop
-        execute r.def_0058;
+    for r in select def_0060 from rcat_fn order by sig loop
+        execute r.def_0060;
     end loop;
 end $rc$;
 
@@ -199,29 +199,29 @@ do $$
 declare
     v text;
 begin
-    select string_agg(f.sig || ' esperado ' || md5_0058 || ' actual ' || coalesce(a.md5, '-'), '; ') into v
+    select string_agg(f.sig || ' esperado ' || md5_0060 || ' actual ' || coalesce(a.md5, '-'), '; ') into v
     from rcat_fn f
     left join (select p.oid::regprocedure::text as sig, md5(pg_get_functiondef(p.oid)) as md5
                from pg_proc p
                where p.pronamespace = 'public'::regnamespace
                  and p.proname in ('fn_validate_event_details', 'fn_render_event_title')) a on a.sig = f.sig
-    where a.md5 is distinct from f.md5_0058;
+    where a.md5 is distinct from f.md5_0060;
     if v is not null then
-        raise exception 'calendar_catalog_rollback_check: los cuerpos 0058 no se devolvieron tras medir: %', v;
+        raise exception 'calendar_catalog_rollback_check: los cuerpos 0060 no se devolvieron tras medir: %', v;
     end if;
     if (select count(*) from rcat_md5_0056) <> 2 then
         raise exception 'calendar_catalog_rollback_check: md5 0056 sin medir';
     end if;
 end $$;
 
--- ── RCAT1: guarda LIFO de rollback_0057 con '0058' registrada ──
+-- ── RCAT1: guarda LIFO de rollback_0057 con '0060' registrada ──
 create temp table rcat_before as
 select (select count(*) from calendar_type) as tipos,
        (select to_regclass('public.calendar_type_conversion')::text) as conversion,
        (select count(*) from pg_trigger
         where tgrelid = 'public.event'::regclass and tgname = 'trg_event_end_required') as trg;
 \set ON_ERROR_STOP 0
-\echo '-- RCAT1: rollback_0057 con la fila ''0058'' registrada (se espera la guarda y errores de transacción abortada)'
+\echo '-- RCAT1: rollback_0057 con la fila ''0060'' registrada (se espera la guarda y errores de transacción abortada)'
 -- @ROLLBACK:rollback_0057.sql@
 rollback;
 \set ON_ERROR_STOP 1
@@ -234,7 +234,7 @@ begin
        or (select conversion from rcat_before) is distinct from (select to_regclass('public.calendar_type_conversion')::text)
        or (select trg from rcat_before) <> (select count(*) from pg_trigger
             where tgrelid = 'public.event'::regclass and tgname = 'trg_event_end_required') then
-        raise exception 'calendar_catalog_rollback RCAT1: rollback_0057 tocó algo con ''0058'' registrada';
+        raise exception 'calendar_catalog_rollback RCAT1: rollback_0057 tocó algo con ''0060'' registrada';
     end if;
     select string_agg(f.sig || ' ' || a.md5, '; ') into v
     from rcat_fn f
@@ -242,14 +242,14 @@ begin
           from pg_proc p
           where p.pronamespace = 'public'::regnamespace
             and p.proname in ('fn_validate_event_details', 'fn_render_event_title')) a on a.sig = f.sig
-    where a.md5 <> f.md5_0058;
+    where a.md5 <> f.md5_0060;
     if v is not null then
         raise exception 'calendar_catalog_rollback RCAT1: rollback_0057 cambió los cuerpos: %', v;
     end if;
-    if not exists (select 1 from supabase_migrations.schema_migrations where version = '0058') then
-        raise exception 'calendar_catalog_rollback RCAT1: la fila ''0058'' desapareció';
+    if not exists (select 1 from supabase_migrations.schema_migrations where version = '0060') then
+        raise exception 'calendar_catalog_rollback RCAT1: la fila ''0060'' desapareció';
     end if;
-    raise notice 'ok RCAT1: rollback_0057 aborta con ''0058'' registrada (LIFO) y no toca nada';
+    raise notice 'ok RCAT1: rollback_0057 aborta con ''0060'' registrada (LIFO) y no toca nada';
 end $$;
 
 -- ── RCAT2: con un calendario de un tipo nuevo no se borra nada y la lógica queda ──
@@ -275,8 +275,8 @@ begin
     insert into event (calendar_id, title, date_at, end_date) values (v_cal, 'RCAT-E', '2026-08-01 00:00:00', '2026-08-05');
 end $$;
 
-\echo '-- RCAT2: rollback_0058 con un calendario vacation (se espera NOTICE y nada borrado)'
--- @ROLLBACK:rollback_0058.sql@
+\echo '-- RCAT2: rollback_0060 con un calendario vacation (se espera NOTICE y nada borrado)'
+-- @ROLLBACK:rollback_0060.sql@
 
 do $$
 declare
@@ -292,8 +292,8 @@ begin
                      from pg_proc p
                      where p.pronamespace = 'public'::regnamespace
                        and p.proname in ('fn_validate_event_details', 'fn_render_event_title')) a on a.sig = f.sig
-               where a.md5 <> f.md5_0058) then
-        raise exception 'calendar_catalog_rollback RCAT2: los cuerpos 0058 no se quedaron';
+               where a.md5 <> f.md5_0060) then
+        raise exception 'calendar_catalog_rollback RCAT2: los cuerpos 0060 no se quedaron';
     end if;
     -- la lógica sigue viva: vacation sin fin → el trigger
     perform pg_temp.as_user();
@@ -302,7 +302,7 @@ begin
     if not exists (select 1 from event where calendar_id = v_cal and end_date = '2026-08-05') then
         raise exception 'calendar_catalog_rollback RCAT2: el evento del fixture cambió';
     end if;
-    raise notice 'ok RCAT2: con un calendario vacation los 8 tipos, trigger y cuerpos 0058 se quedan; vacation sin fin sigue fallando';
+    raise notice 'ok RCAT2: con un calendario vacation los 8 tipos, trigger y cuerpos 0060 se quedan; vacation sin fin sigue fallando';
 end $$;
 
 -- ── RCAT3: sin calendarios → 6 filas fuera, trigger y cuerpos 0056 ──
@@ -315,8 +315,8 @@ begin
     end if;
 end $$;
 
-\echo '-- RCAT3: rollback_0058 sin calendarios de tipos nuevos'
--- @ROLLBACK:rollback_0058.sql@
+\echo '-- RCAT3: rollback_0060 sin calendarios de tipos nuevos'
+-- @ROLLBACK:rollback_0060.sql@
 
 do $$
 declare
@@ -348,8 +348,8 @@ begin
 end $$;
 
 -- ── RCAT4: segunda ejecución idempotente ──
-\echo '-- RCAT4: rollback_0058 (segunda ejecución)'
--- @ROLLBACK:rollback_0058.sql@
+\echo '-- RCAT4: rollback_0060 (segunda ejecución)'
+-- @ROLLBACK:rollback_0060.sql@
 
 do $$
 declare
@@ -374,14 +374,14 @@ begin
     raise notice 'ok RCAT4: segunda ejecución sin error ni cambios';
 end $$;
 
--- ── RCAT5: fila '0058' fuera (solo BD local; rollback_0057/0056 abortarían con ella) ──
-delete from supabase_migrations.schema_migrations where version = '0058';
+-- ── RCAT5: fila '0060' fuera (solo BD local; rollback_0057/0056 abortarían con ella) ──
+delete from supabase_migrations.schema_migrations where version = '0060';
 do $$
 begin
-    if exists (select 1 from supabase_migrations.schema_migrations where version = '0058') then
-        raise exception 'calendar_catalog_rollback RCAT5: la fila ''0058'' no se borró';
+    if exists (select 1 from supabase_migrations.schema_migrations where version = '0060') then
+        raise exception 'calendar_catalog_rollback RCAT5: la fila ''0060'' no se borró';
     end if;
-    raise notice 'ok RCAT5: fila ''0058'' borrada de schema_migrations (solo BD local); la reaplicación de 0058 la reinserta';
+    raise notice 'ok RCAT5: fila ''0060'' borrada de schema_migrations (solo BD local); la reaplicación de 0060 la reinserta';
 end $$;
 
 select pg_temp.clean();

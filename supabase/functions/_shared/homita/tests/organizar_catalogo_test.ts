@@ -16,7 +16,7 @@ const BIRTHDAY: FilaTipo = {
     ],
 };
 const GENERAL: FilaTipo = { code: "general", defaults: {}, fields: [] };
-// Tipo 0058 con el marcador `end_date` (fin por tipo, no un detail) y campos `text`/`number`.
+// Tipo 0060 con el marcador `end_date` (fin por tipo, no un detail) y campos `text`/`number`.
 const VACATION: FilaTipo = {
     code: "vacation",
     name: "Vacaciones y viajes",
@@ -76,7 +76,7 @@ Deno.test("renderTitulo: espejo de fn_render_event_title", () => {
     assertEquals(renderTitulo(undefined, {}), null);
 });
 
-Deno.test("renderTitulo: {clave.name} resuelve el nombre de la persona (espejo 0058)", () => {
+Deno.test("renderTitulo: {clave.name} resuelve el nombre de la persona (espejo 0060)", () => {
     const nombres = { "20": "Ana", "21": "Rufo" };
     assertEquals(renderTitulo("{specialty} · {patient.name}", { specialty: "Dentista", patient: 20 }, nombres), "Dentista · Ana");
     assertEquals(renderTitulo("Vacuna · {pet.name}", { pet: 21 }, nombres), "Vacuna · Rufo");

@@ -20,13 +20,13 @@ public struct EventAlarmOption: Equatable, Sendable {
     public let label: String
 }
 
-/// Configuración del formulario según el tipo de calendario (0056/0058). `birthday` reconfigura el
-/// formulario como hoy (nombre, persona y año); un tipo con `fields` (0058) → `.fields` con sus
+/// Configuración del formulario según el tipo de calendario (0056/0060). `birthday` reconfigura el
+/// formulario como hoy (nombre, persona y año); un tipo con `fields` (0060) → `.fields` con sus
 /// campos y plantilla de título; catálogo caído, tipo desconocido o `fields` vacío (A11) → `.general`.
 public enum EventFormConfig: Equatable, Sendable {
     case general
     case birthday(nameMax: Int)
-    /// 0058: formulario genérico por `fields` del tipo. `titleTemplate`: el backend genera el
+    /// 0060: formulario genérico por `fields` del tipo. `titleTemplate`: el backend genera el
     /// título desde la plantilla, así que el campo título es opcional; sin plantilla se exige.
     case fields(code: String, fields: [CalendarTypeField], titleTemplate: String?)
 
@@ -41,13 +41,13 @@ public enum EventFormConfig: Equatable, Sendable {
         return 100
     }
 
-    /// Campos de details del tipo (0058), sin el marcador `end_date` (el fin va en su columna).
+    /// Campos de details del tipo (0060), sin el marcador `end_date` (el fin va en su columna).
     public var detailFields: [CalendarTypeField] {
         if case .fields(_, let fields, _) = self { return fields.filter { $0.type != .endDate } }
         return []
     }
 
-    /// Fin obligatorio (0058): el marcador `end_date` con `endRequired == true`.
+    /// Fin obligatorio (0060): el marcador `end_date` con `endRequired == true`.
     public var endDateRequired: Bool {
         if case .fields(_, let fields, _) = self {
             return fields.first(where: { $0.type == .endDate })?.endRequired == true
@@ -109,7 +109,7 @@ public struct EventFormModel {
         return types.first(where: { $0.code == code })
     }
 
-    /// Configuración por tipo desde `fields` (0058). Cumpleaños igual que hoy: solo si el tipo
+    /// Configuración por tipo desde `fields` (0060). Cumpleaños igual que hoy: solo si el tipo
     /// resuelto es `birthday` y su `fields` tiene un campo `name` de texto. Un tipo con `fields`
     /// no vacío → `.fields`; catálogo caído, tipo desconocido o `fields` vacío → formulario general.
     public var config: EventFormConfig {
@@ -123,7 +123,7 @@ public struct EventFormModel {
         return .fields(code: type.code, fields: fields, titleTemplate: template.isEmpty ? nil : template)
     }
 
-    /// Defaults efectivos del calendario elegido (0058): los del tipo con los del calendario
+    /// Defaults efectivos del calendario elegido (0060): los del tipo con los del calendario
     /// encima (espejo de `fn_calendar_defaults`, 0056; un valor ausente en el calendario no pisa
     /// al tipo). `nil` si ni calendario ni tipo traen defaults.
     public var effectiveDefaults: CalendarDefaults? {
@@ -138,10 +138,10 @@ public struct EventFormModel {
         return merged
     }
 
-    /// Estado inicial de «Todo el día» en el alta (0058): default del calendario/tipo; false si nada.
+    /// Estado inicial de «Todo el día» en el alta (0060): default del calendario/tipo; false si nada.
     public var initialAllDay: Bool { effectiveDefaults?.allDay ?? false }
 
-    /// Estado inicial de «Se repite» en el alta (0058): default del calendario/tipo; nil = nunca.
+    /// Estado inicial de «Se repite» en el alta (0060): default del calendario/tipo; nil = nunca.
     public var initialRecurrence: String? { effectiveDefaults?.recurrence }
 
     /// Nota «Todos los del calendario reciben este aviso»: solo al heredar de calendar/type (A1).
@@ -179,7 +179,7 @@ public struct EventFormModel {
         }
     }
 
-    /// Etiqueta del aviso por defecto de un tipo (T10, 0058): valores no estándar como 780
+    /// Etiqueta del aviso por defecto de un tipo (T10, 0060): valores no estándar como 780
     /// (Colegio: ancla 9:00 → 20:00 del día anterior) se pintan con su equivalente legible; el
     /// resto usa la etiqueta estándar. `nil` si el tipo no define aviso (hereda) o lo apaga.
     public static func typeAlarmLabel(minutes: Int?, allDay: Bool) -> String? {
@@ -188,7 +188,7 @@ public struct EventFormModel {
         return alarmLabel(minutes: minutes, allDay: allDay)
     }
 
-    /// Personas elegibles para un campo `person` (T12, 0058): con `kind == "pet"` solo mascotas
+    /// Personas elegibles para un campo `person` (T12, 0060): con `kind == "pet"` solo mascotas
     /// del hogar; el resto de campos admite a cualquiera.
     public static func eligiblePersons(for field: CalendarTypeField, persons: [PersonEntry]) -> [PersonEntry] {
         guard field.kind == "pet" else { return persons }
@@ -202,7 +202,7 @@ public struct EventFormModel {
         return Double(trimmed.replacingOccurrences(of: ",", with: "."))
     }
 
-    /// Estado inicial de los campos al editar (T12, 0058): textos por clave y persona elegida por
+    /// Estado inicial de los campos al editar (T12, 0060): textos por clave y persona elegida por
     /// clave. Los números del `details` alimentan ambos canales: cada tipo de campo lee solo el
     /// suyo (`text`/`number`/`year` → textos, `person` → personas), y así la edición funciona
     /// aunque el catálogo llegue después del estado inicial.
@@ -225,7 +225,7 @@ public struct EventFormModel {
         return (texts, persons)
     }
 
-    /// `details` desde el estado de los campos (T12, 0058): `name`/`person_id`/`year` van a sus
+    /// `details` desde el estado de los campos (T12, 0060): `name`/`person_id`/`year` van a sus
     /// claves tipadas, el resto a `extra`. Un `number` que no parsea viaja como string (la
     /// validación de `fields` lo rechaza con su etiqueta). El marcador `end_date` no es un detail
     /// (el fin va en su columna). nil si ningún campo lleva valor.
@@ -282,7 +282,7 @@ public struct EventFormModel {
         return trimmed.isEmpty ? (original?.title ?? "") : trimmed
     }
 
-    /// Validación de entrada (AC11; por `fields` del tipo en 0058). `nowYear` para el año (tests
+    /// Validación de entrada (AC11; por `fields` del tipo en 0060). `nowYear` para el año (tests
     /// deterministas).
     public func validationError(for draft: EventDraft, nowYear: Int = Calendar.current.component(.year, from: Date())) -> String? {
         let title = (draft.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -330,7 +330,7 @@ public struct EventFormModel {
         return nil
     }
 
-    /// Validación por `fields` del tipo (0058): obligatorios con su `label`, longitud de `text`,
+    /// Validación por `fields` del tipo (0060): obligatorios con su `label`, longitud de `text`,
     /// `number` 0..1e9 (como `fn_validate_event_details`), `person` con id válido y el fin
     /// obligatorio del marcador `end_date` (lee `endRequired`, nunca `required`).
     private func fieldError(for draft: EventDraft) -> String? {

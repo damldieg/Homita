@@ -1,13 +1,13 @@
--- calendar_catalog_reapply_check.sql — Reaplica 0058_calendario_catalogo.sql sobre la BD revertida por
--- rollback_0058 (change calendario-tipos-catalogo). Solo BD local. ci.sh sustituye
+-- calendar_catalog_reapply_check.sql — Reaplica 0060_calendario_catalogo.sql sobre la BD revertida por
+-- rollback_0060 (change calendario-tipos-catalogo). Solo BD local. ci.sh sustituye
 -- `-- @MIGRATION:<fichero>@` por supabase/migrations/<fichero> (por stdin). Correr tras
--- calendar_catalog_rollback_check.sql (que además borró la fila '0058' de
+-- calendar_catalog_rollback_check.sql (que además borró la fila '0060' de
 -- supabase_migrations.schema_migrations para que la ida y vuelta de 0057/0056 no aborte por sus
 -- guardas LIFO); tras este check, ci.sh vuelve a correr calendar_catalog_check (CAT1-CAT6).
 --
--- RACAT1 0058 reaplicada: 8 tipos en orden, trigger trg_event_end_required y fn_event_end_required (sin
---       EXECUTE para authenticated/anon), fn_render_event_title/fn_validate_event_details con cuerpos 0058
---       (sonda: {clave.name} resuelve; el trigger exige fin en vacation) y la fila '0058' registrada.
+-- RACAT1 0060 reaplicada: 8 tipos en orden, trigger trg_event_end_required y fn_event_end_required (sin
+--       EXECUTE para authenticated/anon), fn_render_event_title/fn_validate_event_details con cuerpos 0060
+--       (sonda: {clave.name} resuelve; el trigger exige fin en vacation) y la fila '0060' registrada.
 --
 -- La fila se reinserta con (version, statements, name) — columnas vistas en T1 — pero sin la lista de
 -- statements del CLI (solo version importa para las guardas LIFO); `supabase db reset` la repone completa.
@@ -19,21 +19,21 @@ begin
         raise exception 'calendar_catalog_reapply_check: solo BD local (socket o loopback); servidor %', host(inet_server_addr());
     end if;
     if to_regclass('public.calendar_type') is null then
-        raise exception 'calendar_catalog_reapply_check: 0056 no está aplicada (0058 la necesita)';
+        raise exception 'calendar_catalog_reapply_check: 0056 no está aplicada (0060 la necesita)';
     end if;
     if exists (select 1 from calendar_type where code = 'vacation') then
-        raise exception 'calendar_catalog_reapply_check: 0058 ya está aplicada (correr tras rollback_0058)';
+        raise exception 'calendar_catalog_reapply_check: 0060 ya está aplicada (correr tras rollback_0060)';
     end if;
     if to_regclass('public.calendar_type_conversion') is null then
         raise exception 'calendar_catalog_reapply_check: 0057 no está reaplicada (reaplicarla antes)';
     end if;
 end $$;
 
-\echo '-- 0058 reaplicada'
--- @MIGRATION:0058_calendario_catalogo.sql@
+\echo '-- 0060 reaplicada'
+-- @MIGRATION:0060_calendario_catalogo.sql@
 
 insert into supabase_migrations.schema_migrations (version, statements, name)
-values ('0058', null, 'calendario_catalogo')
+values ('0060', null, 'calendario_catalogo')
 on conflict (version) do nothing;
 
 do $$
@@ -55,9 +55,9 @@ begin
        or has_function_privilege('anon', 'fn_render_event_title(text,jsonb)', 'execute') then
         raise exception 'calendar_catalog_reapply RACAT1: helpers ejecutables por authenticated/anon';
     end if;
-    -- sonda de los cuerpos 0058: {clave.name} resuelve el nombre (el cuerpo 0056 dejaría el placeholder)
+    -- sonda de los cuerpos 0060: {clave.name} resuelve el nombre (el cuerpo 0056 dejaría el placeholder)
     if fn_render_event_title('{x.name}', '{"x": 999999999}'::jsonb) is distinct from null then
-        raise exception 'calendar_catalog_reapply RACAT1: fn_render_event_title no es el cuerpo 0058';
+        raise exception 'calendar_catalog_reapply RACAT1: fn_render_event_title no es el cuerpo 0060';
     end if;
     -- sonda del trigger: evento vacation sin fin → 'Vacation end_date is required'
     insert into calendar (name, color, token, home_id, type)
@@ -75,8 +75,8 @@ begin
     end;
     delete from event where calendar_id = v_cal;
     delete from calendar where id = v_cal;
-    if not exists (select 1 from supabase_migrations.schema_migrations where version = '0058') then
-        raise exception 'calendar_catalog_reapply RACAT1: la fila ''0058'' no quedó registrada';
+    if not exists (select 1 from supabase_migrations.schema_migrations where version = '0060') then
+        raise exception 'calendar_catalog_reapply RACAT1: la fila ''0060'' no quedó registrada';
     end if;
-    raise notice 'ok RACAT1: 0058 reaplicada (8 tipos, trigger y helpers con su ACL, {clave.name} y fin obligatorio) y fila ''0058'' registrada';
+    raise notice 'ok RACAT1: 0060 reaplicada (8 tipos, trigger y helpers con su ACL, {clave.name} y fin obligatorio) y fila ''0060'' registrada';
 end $$;

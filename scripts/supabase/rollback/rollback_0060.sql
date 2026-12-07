@@ -1,31 +1,31 @@
--- rollback_0058.sql — Revierte 0058_calendario_catalogo.sql (change calendario-tipos-catalogo).
--- Se aplica ANTES de rollback_0057/0056 (orden LIFO; sus guardas abortan mientras '0058' esté
--- registrada en schema_migrations; si se borrase la fila a mano con los objetos de 0058 puestos,
+-- rollback_0060.sql — Revierte 0060_calendario_catalogo.sql (change calendario-tipos-catalogo).
+-- Se aplica ANTES de rollback_0057/0056 (orden LIFO; sus guardas abortan mientras '0060' esté
+-- registrada en schema_migrations; si se borrase la fila a mano con los objetos de 0060 puestos,
 -- rollback_0056 dejaría trg_event_end_required colgando de una función borrada).
 --
 -- Borra SOLO los 6 tipos NUEVOS que no tengan calendarios (general y birthday son de 0056) y, solo
 -- si ya no queda ninguno de los 6, el trigger trg_event_end_required, fn_event_end_required y los
 -- cuerpos 0056 literales de fn_validate_event_details y fn_render_event_title (misma técnica que
 -- rollback_0056.sql: cuerpos copiados LITERALMENTE de 0056 — ojo: a columna 0, pg_get_functiondef
--- devuelve prosrc verbatim, así md5 = el de la 0056 recién aplicada; ver supabase/DEPLOY_0058.md).
+-- devuelve prosrc verbatim, así md5 = el de la 0056 recién aplicada; ver supabase/DEPLOY_0060.md).
 --
--- Datos: NO se pierde nada. Si algún tipo nuevo sigue con calendarios (eventos creados con 0058),
+-- Datos: NO se pierde nada. Si algún tipo nuevo sigue con calendarios (eventos creados con 0060),
 -- NO se toca NADA (ni filas de otros tipos, ni funciones ni trigger: la validación number/pet y el
 -- fin obligatorio siguen haciendo falta para esos eventos) y se avisa con NOTICE: estado consistente,
 -- sin error. El usuario decide si borra/mueve esos calendarios y vuelve a correr el rollback.
 --
 -- Idempotente: una segunda ejecución no falla (if exists / create or replace) y no cambia nada.
--- supabase_migrations.schema_migrations: la fila '0058' no se borra aquí.
+-- supabase_migrations.schema_migrations: la fila '0060' no se borra aquí.
 -- Comando (NO ejecutar en prod sin plan; primero la Edge anterior, luego la BD):
---   psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0058.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0060.sql
 
 begin;
 
--- Guarda LIFO: una migración posterior a 0058 registrada debe revertirse antes.
+-- Guarda LIFO: una migración posterior a 0060 registrada debe revertirse antes.
 do $$
 begin
-    if exists (select 1 from supabase_migrations.schema_migrations where version > '0058') then
-        raise exception 'rollback_0058: hay migraciones posteriores a 0058 aplicadas; revertirlas antes (orden LIFO)';
+    if exists (select 1 from supabase_migrations.schema_migrations where version > '0060') then
+        raise exception 'rollback_0060: hay migraciones posteriores a 0060 aplicadas; revertirlas antes (orden LIFO)';
     end if;
 exception when undefined_table then
     null;  -- sin esquema supabase_migrations (BD local sin CLI): no hay nada que comprobar
@@ -34,10 +34,10 @@ end $$;
 do $rb$
 begin
     if to_regclass('public.calendar_type') is null then
-        raise notice 'rollback_0058: 0056 no está aplicada (sin calendar_type); nada de 0058 que revertir';
+        raise notice 'rollback_0060: 0056 no está aplicada (sin calendar_type); nada de 0060 que revertir';
     elsif exists (select 1 from calendar c
                   where c.type in ('anniversary', 'health', 'school', 'vacation', 'bills', 'pet')) then
-        raise notice 'rollback_0058: quedan calendarios de los tipos nuevos; no se borra nada (tipos, funciones y trigger se quedan; la lógica de 0058 sigue haciendo falta)';
+        raise notice 'rollback_0060: quedan calendarios de los tipos nuevos; no se borra nada (tipos, funciones y trigger se quedan; la lógica de 0060 sigue haciendo falta)';
     else
         delete from calendar_type where code in ('anniversary', 'health', 'school', 'vacation', 'bills', 'pet');
         drop trigger if exists trg_event_end_required on event;
@@ -131,7 +131,7 @@ end $$;
         revoke execute on function fn_validate_event_details(text, bigint, jsonb),
             fn_render_event_title(text, jsonb) from public, anon, authenticated;
 
-        raise notice 'rollback_0058: 6 tipos sin calendarios borrados; trigger y fn_event_end_required quitados; fn_validate_event_details y fn_render_event_title restaurados (0056)';
+        raise notice 'rollback_0060: 6 tipos sin calendarios borrados; trigger y fn_event_end_required quitados; fn_validate_event_details y fn_render_event_title restaurados (0056)';
     end if;
 end $rb$;
 

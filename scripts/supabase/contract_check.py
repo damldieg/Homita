@@ -162,7 +162,7 @@ def trace_norm(value):
 # Claves aditivas que pueden faltar en una respuesta (0041, fecha-limite-vencimiento): si están, su tipo
 # se valida; si no están, no es error. Así un rollback de 0041 o de una migración anterior no rompe el contrato.
 # 0056: `max` solo existe en los campos de texto del catálogo de tipos (CAL_TYPE.fields).
-# 0058 (calendario-tipos-catalogo): `label`/`end_required` en los fields de CAL_TYPE y `required` puede
+# 0060 (calendario-tipos-catalogo): `label`/`end_required` en los fields de CAL_TYPE y `required` puede
 # faltar (el marcador end_date no lo lleva); las tres solo aparecen en CAL_TYPE.fields.
 OPTIONAL_KEYS = {"due_at", "max", "label", "end_required", "required"}
 
@@ -172,7 +172,7 @@ def shape(value, tmpl, where, issues):
         if not isinstance(value, dict):
             issues.append(f"{where}: objeto esperado, llega {value!r}"[:300])
             return
-        # 0058: '?clave' (p. ej. '?kind' en CAL_TYPE.fields) es opcional SOLO en ese esquema, con su tipo
+        # 0060: '?clave' (p. ej. '?kind' en CAL_TYPE.fields) es opcional SOLO en ese esquema, con su tipo
         # validado si llega. kind es clave obligatoria en PERSON/PERMISSION_*/HOME_MEMBER/INVITATION_*,
         # así que NO va a OPTIONAL_KEYS (sería aflojarlas todas).
         for k in tmpl:
@@ -331,7 +331,7 @@ CAL_DETAIL = {"id": "<id>", "name": "<str>", "color": "<str>", "token": "<token>
 # 0056 (calendario-tipos-base, aditivo): tipo del catálogo y defaults del calendario (objeto)
 CAL_ITEM.update({"type": "<str>", "defaults": "<obj>"})
 CAL_DETAIL.update({"type": "<str>", "defaults": "<obj>"})
-# 0058 (calendario-tipos-catalogo, aditivo): los fields de los tipos nuevos traen `label` (etiqueta
+# 0060 (calendario-tipos-catalogo, aditivo): los fields de los tipos nuevos traen `label` (etiqueta
 # española) y `kind` en person ('pet'), y el marcador end_date {key,type,end_required} va SIN `required`.
 # Opcionales vía OPTIONAL_KEYS (label/end_required/required) y '?kind' (solo este esquema, R3-01).
 CAL_TYPE = {"code": "<str>", "name": "<str>", "icon": "<str>", "color": "<str>", "defaults": "<obj>",
@@ -1805,7 +1805,7 @@ def scenario_calendar_types():
 
     res = request("GET", "/calendar/type", None, tok)
     b = check("GET /calendar/type", "tipos: GET /calendar/type → 200 [CAL_TYPE]", res, 200, [CAL_TYPE])
-    value("GET /calendar/type", "tipos: los 8 códigos ordenados por sort (0058)",
+    value("GET /calendar/type", "tipos: los 8 códigos ordenados por sort (0060)",
           isinstance(b, list) and [t.get("code") for t in b] ==
           ["general", "birthday", "anniversary", "health", "school", "vacation", "bills", "pet"], repr(b)[:200])
     b = check("POST /calendar/create", "tipos: birthday con share home → 201 CAL_DETAIL",

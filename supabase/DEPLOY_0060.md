@@ -1,4 +1,4 @@
-# Despliegue de 0058 en prod (change `calendario-tipos-catalogo`, fase 06 de tipos de calendario)
+# Despliegue de 0060 en prod (change `calendario-tipos-catalogo`, fase 06 de tipos de calendario)
 
 Guía para que el usuario ejecute o autorice cada paso. Nada de esto se ejecuta desde el build ni desde
 un agente: cada paso que consulte prod o tenga efecto en prod requiere confirmación explícita aparte.
@@ -6,7 +6,7 @@ Las credenciales van en variables de entorno de la terminal del usuario (`$PROD_
 pooler, `$SUPABASE_PROJECT_REF`, `$SUPABASE_URL` y el Bearer de la cuenta para el humo); nunca se lee
 `~/.homita/supabase.env` ni se copian a git o al chat.
 
-**El merge a `master` aplica `0058` en prod automáticamente** (D-022): el merge es el despliegue de la
+**El merge a `master` aplica `0060` en prod automáticamente** (D-022): el merge es el despliegue de la
 BD. La Edge `api` **no cambia** (sin rutas ni claves nuevas: `GET /calendar/type` devuelve el catálogo
 que haya); Kito (`asistente`) y el MCP **sí cambian** (la lista de tipos y la ayuda se leen del
 catálogo, sin lista fija) y se despliegan **después** de la BD; en un rollback se revierten **antes**
@@ -14,7 +14,7 @@ que la BD. Orden de despliegue: BD → Edge (Kito/MCP) → iOS. Inversa tolerant
 fallback `calendar` para un icono desconocido y los tipos ausentes simplemente no se listan; un
 `fields` con `number`/`end_date` desconocidos se ignora en clientes viejos.
 
-La 0058, en una transacción, **sin tablas, columnas ni firmas nuevas** (0056/0057 intactas; D-008):
+La 0060, en una transacción, **sin tablas, columnas ni firmas nuevas** (0056/0057 intactas; D-008):
 
 - siembra los 6 tipos nuevos en `calendar_type` (`anniversary`, `health`, `school`, `vacation`,
   `bills`, `pet`; sorts 3..8, `on conflict (code) do nothing`) con defaults, `fields` y etiqueta
@@ -39,7 +39,7 @@ La 0058, en una transacción, **sin tablas, columnas ni firmas nuevas** (0056/00
 
 **Efecto visible:** ninguno para los datos existentes (los calendarios existentes siguen en
 `general`/`birthday`; el catálogo pasa de 2 a 8 filas). Los eventos de tipos nuevos ya creados siguen
-válidos si luego se revierte: `rollback_0058` no los borra, deja su tipo y su lógica.
+válidos si luego se revierte: `rollback_0060` no los borra, deja su tipo y su lógica.
 
 **Alcance Kito/MCP:** Kito y el MCP listan y crean **calendarios** de los 6 tipos (desde el catálogo).
 Crear **eventos** de los tipos nuevos desde Kito queda fuera de alcance: `eventos.ts` no se toca (sin
@@ -57,16 +57,16 @@ psql "$PROD_DB_URL" -At -c "select code from calendar_type order by sort"       
 psql "$PROD_DB_URL" -At -c "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid))
   from pg_proc p where p.pronamespace='public'::regnamespace
   and p.proname in ('fn_validate_event_details','fn_render_event_title')"                     # anotar (R3)
-#   Guardar los dos md5: rollback_0058 restaura los cuerpos 0056 del repo, así que tras revertir
+#   Guardar los dos md5: rollback_0060 restaura los cuerpos 0056 del repo, así que tras revertir
 #   tienen que dar exactamente estos valores. Si difieren de una 0056 recién aplicada (stack local),
 #   NO se mergea: el rollback pondría los cuerpos del repo, no los de prod (drift, como en 0056).
 psql "$PROD_DB_URL" -At -c "select to_regprocedure('public.fn_event_end_required()')"          # vacío
 psql "$PROD_DB_URL" -At -c "select tgname from pg_trigger where tgname = 'trg_event_end_required'"   # 0 filas
 
 # P2 — volcado (con confirmación)
-pg_dump "$PROD_DB_URL" -Fc -f "pre-0058-$(date -u +%Y%m%dT%H%M%S).dump"
+pg_dump "$PROD_DB_URL" -Fc -f "pre-0060-$(date -u +%Y%m%dT%H%M%S).dump"
 
-# P3 — merge del PR a master (auto-aplica 0058). Solo si el auto-deploy estuviera desactivado:
+# P3 — merge del PR a master (auto-aplica 0060). Solo si el auto-deploy estuviera desactivado:
 supabase db push --remote="$SUPABASE_PROJECT_REF" --yes
 
 # P4 — post-check SELECT-only
@@ -93,38 +93,38 @@ curl -sS "$SUPABASE_URL/functions/v1/api/calendar/type" -H "Authorization: Beare
 
 ```sh
 # R1 — Edge/Kito/MCP anteriores: worktree temporal en el commit previo al merge y redeploy
-git worktree add /tmp/homita-pre0058 <sha-master-previo>
-(cd /tmp/homita-pre0058 && supabase functions deploy asistente --no-verify-jwt --remote="$SUPABASE_PROJECT_REF" --yes \
+git worktree add /tmp/homita-pre0060 <sha-master-previo>
+(cd /tmp/homita-pre0060 && supabase functions deploy asistente --no-verify-jwt --remote="$SUPABASE_PROJECT_REF" --yes \
   && supabase functions deploy mcp --no-verify-jwt --remote="$SUPABASE_PROJECT_REF" --yes)
 #   La api no cambia: no hace falta. Clientes y Edge toleran tipos ausentes (lista más corta).
 
 # R2 — BD. NO pierde datos: borra SOLO los 6 tipos nuevos sin calendarios y, solo si ninguno de los
 #      6 queda en uso, quita trg_event_end_required + fn_event_end_required y restaura los cuerpos
 #      0056 de fn_validate_event_details y fn_render_event_title. Si algún tipo nuevo sigue con
-#      calendarios (eventos creados con 0058), NO toca nada (ni tipos de otros, ni funciones, ni
+#      calendarios (eventos creados con 0060), NO toca nada (ni tipos de otros, ni funciones, ni
 #      trigger: la validación number/pet y el fin obligatorio siguen haciendo falta) y avisa con
 #      NOTICE: estado consistente, sin error; el usuario decide si borra/mueve esos calendarios y
-#      vuelve a correrlo. Guarda LIFO: aborta si hay migraciones posteriores a 0058 registradas.
-#      SE APLICA ANTES que rollback_0057/0056 (sus guardas abortan con '0058' registrada).
-psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0058.sql
+#      vuelve a correrlo. Guarda LIFO: aborta si hay migraciones posteriores a 0060 registradas.
+#      SE APLICA ANTES que rollback_0057/0056 (sus guardas abortan con '0060' registrada).
+psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0060.sql
 # R3 — post-check SELECT-only: md5 de fn_validate_event_details/fn_render_event_title = los anotados
 #      en P1 (cuerpos 0056); to_regprocedure('public.fn_event_end_required()') vacío;
 #      select code from calendar_type order by sort → general, birthday.
-# R4 — (decisión aparte del usuario) delete from supabase_migrations.schema_migrations where version = '0058';
+# R4 — (decisión aparte del usuario) delete from supabase_migrations.schema_migrations where version = '0060';
 # Rollback preferido si solo falla Kito/MCP: R1 y dejar la BD (los tipos sin calendarios no molestan).
 ```
 
-`rollback_0058.sql` es idempotente (una segunda ejecución no falla ni cambia nada), va en una
-transacción y hace `notify pgrst, 'reload schema'`. Orden LIFO: `rollback_0058` **antes** que
-`rollback_0057` y `rollback_0056` — sus guardas abortan mientras `'0058'` esté registrada; si se
-borrase la fila a mano con los objetos de 0058 puestos, `rollback_0056` dejaría `trg_event_end_required`
-colgando de una función borrada. La reaplicación de 0058 va **después** de reaplicar 0057 (tabla de
+`rollback_0060.sql` es idempotente (una segunda ejecución no falla ni cambia nada), va en una
+transacción y hace `notify pgrst, 'reload schema'`. Orden LIFO: `rollback_0060` **antes** que
+`rollback_0057` y `rollback_0056` — sus guardas abortan mientras `'0060'` esté registrada; si se
+borrase la fila a mano con los objetos de 0060 puestos, `rollback_0056` dejaría `trg_event_end_required`
+colgando de una función borrada. La reaplicación de 0060 va **después** de reaplicar 0057 (tabla de
 estados de `scripts/supabase/ci.sh`: CAT → RCAT → RACT1 → RACV → RACAT1 → CAT → contract). La fila
-`'0058'` de `supabase_migrations.schema_migrations` no la borra el script (R4, aparte).
+`'0060'` de `supabase_migrations.schema_migrations` no la borra el script (R4, aparte).
 
 ## Constantes
 
-Sin constantes md5 hardcodeadas: `rollback_0058` copia los cuerpos de 0056 **literalmente** (a columna
+Sin constantes md5 hardcodeadas: `rollback_0060` copia los cuerpos de 0056 **literalmente** (a columna
 0 dentro del `$$…$$`, y `pg_get_functiondef` devuelve `prosrc` verbatim), así el md5 tras revertir es
 el de una 0056 recién aplicada. Lo verifica `scripts/supabase/tests/calendar_catalog_rollback_check.sql`
 (RCAT3/RCAT4) midiendo los md5 antes y después dentro del propio check, sin constantes fuera de línea;

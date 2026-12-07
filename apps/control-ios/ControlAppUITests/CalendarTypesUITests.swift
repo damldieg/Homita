@@ -267,12 +267,12 @@ final class CalendarTypesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Nuevo calendario"].waitForExistence(timeout: 12), "No apareció «Nuevo calendario»")
         tap("Nuevo calendario")
 
-        // Cuadrícula de tarjetas por tipo (T11, 0058): icono y color del catálogo, nombre y una
+        // Cuadrícula de tarjetas por tipo (T11, 0060): icono y color del catálogo, nombre y una
         // línea; la tarjeta tocada queda marcada (antes era un desplegable en fila).
         XCTAssertTrue(el("calendar.type.general").waitForExistence(timeout: 8), "Falta la tarjeta General")
         XCTAssertTrue(el("calendar.type.birthday").waitForExistence(timeout: 4), "Falta la tarjeta Cumpleaños")
         if el("calendar.type.vacation").waitForExistence(timeout: 2) {
-            // Tipos sembrados por 0058 (solo si el stack local tiene la migración aplicada).
+            // Tipos sembrados por 0060 (solo si el stack local tiene la migración aplicada).
             XCTAssertTrue(el("calendar.type.anniversary").exists, "Falta la tarjeta Aniversarios")
             XCTAssertTrue(el("calendar.type.health").exists, "Falta la tarjeta Salud")
             XCTAssertTrue(el("calendar.type.school").exists, "Falta la tarjeta Colegio")

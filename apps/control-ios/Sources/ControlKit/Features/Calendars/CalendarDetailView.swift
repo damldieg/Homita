@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Detalle/edición de calendario: en alta, cuadrícula de tarjetas por tipo (T11, 0058: icono y
+/// Detalle/edición de calendario: en alta, cuadrícula de tarjetas por tipo (T11, 0060: icono y
 /// color del catálogo, nombre y una línea), nombre, color, «¿Con quién lo compartes?» y aviso por
 /// defecto; en edición (owner), el aviso por defecto y «Convertir en Cumpleaños» con hoja de vista
 /// previa y confirmación. También los flags propios `widget`/`dashboard`, las personas con acceso
@@ -223,7 +223,7 @@ struct CalendarDetailView: View {
         }
     }
 
-    /// Cuadrícula de tarjetas por tipo (T11, 0058), en dos columnas: icono con el color del
+    /// Cuadrícula de tarjetas por tipo (T11, 0060), en dos columnas: icono con el color del
     /// catálogo, nombre y una línea con los defaults. La tarjeta tocada queda marcada; sustituye
     /// al desplegable del alta.
     private var typeGrid: some View {
