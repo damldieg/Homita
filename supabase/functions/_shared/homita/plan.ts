@@ -13,6 +13,9 @@ const compactarCasilla = (i: Obj, sinComprobar: Set<unknown>, motivos: Map<numbe
         titulo: str(i.title, 120) ?? "",
         receta_id: i.recipe_id ?? null,
         estado: i.state ?? null,
+        // 0061: raciones de la casilla para la Compra (las fijadas o, si no, una por comensal); solo recetas y sobras
+        raciones: i.kind !== "recipe" && i.kind !== "leftovers" ? null
+            : typeof i.servings === "number" ? i.servings : (arr(i.members).length > 0 ? arr(i.members).length : null),
         personas: arr(i.members),
         comprobada: !sinComprobar.has(i.id),
         ...(motivo !== undefined ? { motivo } : {}),

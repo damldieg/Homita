@@ -32,11 +32,12 @@ Deno.test("tools/list: las 13 de lectura son de solo lectura, no destructivas y 
     }
 });
 
-Deno.test("tools/list: las de escritura no son de solo lectura, son cerradas y solo aceptar_menu, borrar_receta y los borrar_* de organizar son destructivas", async () => {
+Deno.test("tools/list: las de escritura no son de solo lectura, son cerradas y solo aceptar_menu, borrar_receta, quitar_articulo_compra, regenerar_compra y los borrar_* de organizar son destructivas", async () => {
     for (const t of (await listar()).filter((t) => NOMBRES_ESCRITURA.includes(t.name) || NOMBRES_ORGANIZAR.includes(t.name))) {
         assertEquals(t.annotations?.readOnlyHint, false, t.name);
         assertEquals(t.annotations?.openWorldHint, false, t.name);
-        assertEquals(t.annotations?.destructiveHint, t.name === "aceptar_menu" || t.name === "borrar_receta" || NOMBRES_BORRADO.includes(t.name), t.name);
+        assertEquals(t.annotations?.destructiveHint, ["aceptar_menu", "borrar_receta", "quitar_articulo_compra", "regenerar_compra"].includes(t.name)
+            || NOMBRES_BORRADO.includes(t.name), t.name);
     }
 });
 
@@ -123,15 +124,16 @@ Deno.test("una herramienta desconocida es un error de protocolo, no una lectura"
     assertEquals(mundo.llamadas, []);
 });
 
-Deno.test("tools/list: son 42 (13 de lectura, 12 de menús y 17 de organizar) y solo aceptar_menu, borrar_receta y los 5 borrar_* son destructivas", async () => {
+Deno.test("tools/list: son 45 (13 de lectura, 15 de menús y compra y 17 de organizar); destructivas: aceptar_menu, borrar_receta, quitar y regenerar la compra y los 5 borrar_*", async () => {
     const tools = await listar();
-    assertEquals(tools.length, 42);
-    assertEquals(NOMBRES_ESCRITURA.length, 12);
+    assertEquals(tools.length, 45);
+    assertEquals(NOMBRES_ESCRITURA.length, 15);
     assertEquals(NOMBRES_ORGANIZAR.length, 17);
     assertEquals(NOMBRES_BORRADO.length, 5);
     assertEquals(
         tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name).sort(),
-        ["aceptar_menu", "borrar_calendario", "borrar_evento", "borrar_lista", "borrar_receta", "borrar_rutina", "borrar_tarea"],
+        ["aceptar_menu", "borrar_calendario", "borrar_evento", "borrar_lista", "borrar_receta", "borrar_rutina", "borrar_tarea",
+            "quitar_articulo_compra", "regenerar_compra"],
     );
     assertEquals(tools.filter((t) => t.annotations?.readOnlyHint === true).length, 13);
 });

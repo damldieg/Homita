@@ -70,6 +70,33 @@ Deno.test("verCompra: tope de 50 con hay_mas y texto largo acotado", async () =>
     assertEquals(el[0].articulo.length, 80);
 });
 
+Deno.test("verCompra: páginas con cursor y limite (0061); la última sin siguiente_cursor", async () => {
+    const items = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, label: `A${i + 1}`, quantity: 1, unit: "ud", state: "pending" }));
+    const { ctx } = conLector({ shopping: { revision: 1, items } });
+    const p1 = await verCompra({}, ctx);
+    assertEquals([(p1.elementos as unknown[]).length, p1.hay_mas, p1.siguiente_cursor, p1.total], [50, true, "50", 120]);
+    const p2 = await verCompra({ cursor: String(p1.siguiente_cursor) }, ctx);
+    assertEquals(((p2.elementos as { id: number }[])[0]).id, 51);
+    const p3 = await verCompra({ cursor: String(p2.siguiente_cursor) }, ctx);
+    assertEquals([(p3.elementos as unknown[]).length, p3.hay_mas, "siguiente_cursor" in p3], [20, false, false]);
+    const todo = await verCompra({ limite: 200 }, ctx);
+    assertEquals([(todo.elementos as unknown[]).length, todo.hay_mas], [120, false]);
+    assertEquals((await verCompra({ limite: 5000 }, ctx)).hay_mas, false);
+    assertEquals(((await verCompra({ cursor: "basura" }, ctx)).elementos as { id: number }[])[0].id, 1);
+});
+
+Deno.test("verCompra: despensa, opcional y recetas de cada línea (0061)", async () => {
+    const { ctx } = conLector({ shopping: { revision: 1, items: [
+        { id: 1, label: "Azafrán", quantity: null, unit: "ud", state: "pending", pantry: true, plan_id: 9, sources: [{ name: "Fabada" }] },
+        { id: 2, label: "Queso", quantity: 50, unit: "g", state: "pending", optional: true, plan_id: 9, sources: [{ name: "Entraña" }, { name: "Entraña" }] },
+        { id: 3, label: "Sal", quantity: null, unit: "ud", state: "checked", pantry: true, plan_id: 9 },
+    ] } });
+    const el = (await verCompra({}, ctx)).elementos as Record<string, unknown>[];
+    assertEquals([el[0].estado, el[0].despensa, el[0].recetas], ["despensa: comprobar", true, ["Fabada"]]);
+    assertEquals([el[1].estado, el[1].opcional, el[1].recetas], ["pendiente", true, ["Entraña"]]);
+    assertEquals(el[2].estado, "comprado");
+});
+
 Deno.test("verCompra: una respuesta de error del api da el error compacto, sin el cuerpo", async () => {
     const { ctx } = conLector({ shopping: { error: 403, detalle: "secreto" } });
     const out = await verCompra({}, ctx);

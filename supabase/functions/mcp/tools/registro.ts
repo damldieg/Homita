@@ -27,7 +27,7 @@ export const NOMBRES_LECTURA = [
 ] as const;
 
 /** Herramientas de escritura (fase 2): menú, recetas, alimentos, compra y preferencias. */
-export const NOMBRES_ESCRITURA: readonly string[] = ["guardar_receta", "crear_alimento", "apuntar_compra", "marcar_comprado", "apuntar_preferencia", "guardar_borrador", "cambiar_casillas", "aceptar_menu", "editar_menu", "editar_receta", "borrar_receta", "fijar_presupuesto"];
+export const NOMBRES_ESCRITURA: readonly string[] = ["guardar_receta", "crear_alimento", "apuntar_compra", "marcar_comprado", "apuntar_preferencia", "guardar_borrador", "cambiar_casillas", "aceptar_menu", "editar_menu", "editar_receta", "borrar_receta", "fijar_presupuesto", "editar_articulo_compra", "quitar_articulo_compra", "regenerar_compra"];
 
 /** Herramientas de escritura de organizar (fase 3): listas, tareas, eventos, rutinas y calendarios. */
 export const NOMBRES_ORGANIZAR: readonly string[] = [
@@ -54,6 +54,7 @@ export const INSTRUCCIONES =
     "Para cambiar algo, cambiar_casillas (solo casillas libres o marcadas para cambiar) o editar_menu (reemplaza casillas ocupadas; un menú ya ACEPTADO solo con menu_aceptado: true y solo si la persona lo ha pedido expresamente). " +
     "Las recetas se leen con leer_receta y se cambian con editar_receta o borrar_receta (con confirmación). Las precargadas se usan tal cual en el menú (se copian solas al hogar). " +
     "Si guardar_receta dice que faltan alimentos, puedes repetir con crear_alimentos_faltantes: true dando los alérgenos de cada alimento nuevo (sin inventarlos). " +
+    "La Compra tiene una línea por alimento y se calcula sola al aceptar el menú (raciones de cada casilla y sobras incluidas): para corregir una cantidad o un nombre usa editar_articulo_compra, para quitar algo quitar_articulo_compra (no lo marques «ya lo tengo» ni apuntes otra línea) y, si la lista quedó mal, regenerar_compra (con confirmación). " +
     "El presupuesto semanal está en leer_perfil (presupuesto_semanal) y se fija con fijar_presupuesto cuando la persona da la cifra. " +
     "NUNCA llames a aceptar_menu sin un sí explícito de la persona en esta conversación, después de enseñarle el menú: pedir un menú no es aceptarlo. " +
     "apuntar_preferencia solo tras preguntar a la persona. " +

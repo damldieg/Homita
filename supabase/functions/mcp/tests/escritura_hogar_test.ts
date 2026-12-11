@@ -66,13 +66,14 @@ Deno.test("errores del api: 403, 404, 409, 400 con motivo y 500 se traducen sin 
     }
 });
 
-Deno.test("la lista blanca del MCP: comunes de menús + organizar + accept, food/create, shopping/item/check y recetas/perfil (31)", () => {
+Deno.test("la lista blanca del MCP: comunes de menús + organizar + accept, food/create, shopping/item/check, recetas/perfil y compra (34)", () => {
     const claves = Object.keys(RUTAS_MCP).sort();
-    assertEquals(claves.length, 31);
+    assertEquals(claves.length, 34);
     for (const k of Object.keys(RUTAS_ORGANIZAR)) assert(k in RUTAS_MCP, k);
     for (const k of Object.keys(RUTAS_MENUS_COMUNES)) assert(k in RUTAS_MCP, k);
     for (const k of ["POST meal/plan/accept", "POST food/create", "PATCH shopping/item/check", "PATCH calendar/user",
-        "PATCH recipe/update", "POST recipe/copy", "DELETE recipe/delete", "PATCH meal/profile"]) assert(k in RUTAS_MCP, k);
+        "PATCH recipe/update", "POST recipe/copy", "DELETE recipe/delete", "PATCH meal/profile",
+        "PATCH shopping/item/update", "DELETE shopping/item/delete", "POST shopping/regenerate"]) assert(k in RUTAS_MCP, k);
     // Nada de alarmas, administración, invitaciones ni archivar/copiar menús/horario.
     for (const k of claves) assert(!/alarm|invit|membership|home\/|archive|plan\/copy|schedule|slots/.test(k), k);
 });

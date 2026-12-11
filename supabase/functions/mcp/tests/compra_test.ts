@@ -82,6 +82,47 @@ Deno.test("marcar_comprado: éxito parcial, todo falla -> error; estado inválid
     }
 });
 
+Deno.test("editar_articulo_compra: PATCH shopping/item/update con cantidad, unidad y etiqueta; sin nada o mal → no llama", async () => {
+    const m = crearMundo({}, {}, {}, { "PATCH shopping/item/update": (c) => ({ ok: true, status: 200, data: { id: c.id, label: c.label ?? "Lomo", quantity: c.quantity ?? 600, unit: c.unit ?? "g", state: "pending" } }) });
+    const { resultado, datos } = await llamarTool(m, "editar_articulo_compra", { item_id: 9, cantidad: 700, unidad: "g", etiqueta: " Lomo fresco " });
+    assertEquals(resultado?.isError, undefined);
+    assertEquals(m.escrituras[0].cuerpo, { id: 9, quantity: 700, unit: "g", label: "Lomo fresco" });
+    assertEquals(m.escrituras[0].hogar, "7");
+    assertEquals((datos as { articulo: Record<string, unknown> }).articulo, { item_id: 9, articulo: "Lomo fresco", cantidad: 700, unidad: "g", estado: "pendiente" });
+    await llamarTool(m, "editar_articulo_compra", { item_id: 9, etiqueta: "Lomo" });
+    assertEquals(m.escrituras[1].cuerpo, { id: 9, label: "Lomo" });
+    for (const args of [{ item_id: 9 }, { item_id: 9, unidad: "g" }, { item_id: 9, cantidad: -1 }, { item_id: 9, etiqueta: "  " }, { item_id: 9, cantidad: 1, unidad: "saco" }]) {
+        const x = crearMundo();
+        assertEquals((await llamarTool(x, "editar_articulo_compra", args)).resultado?.isError, true, JSON.stringify(args));
+        assertEquals(x.escrituras, []);
+    }
+});
+
+Deno.test("quitar_articulo_compra: DELETE shopping/item/delete por id (sin repetir), éxito parcial", async () => {
+    const m = crearMundo({}, {}, {}, { "DELETE shopping/item/delete": (c) => c.id === 4 ? { ok: false, status: 404, data: null } : { ok: true, status: 200, data: { id: c.id, deleted: true } } });
+    const { resultado, datos } = await llamarTool(m, "quitar_articulo_compra", { item_ids: [3, 3, 4] });
+    assertEquals(resultado?.isError, undefined);
+    assertEquals(m.escrituras.map((e) => [e.metodo, e.ruta, e.cuerpo.id]), [["DELETE", "shopping/item/delete", 3], ["DELETE", "shopping/item/delete", 4]]);
+    assertEquals((datos as { quitados: number[] }).quitados, [3]);
+    const x = crearMundo();
+    assertEquals((await llamarTool(x, "quitar_articulo_compra", { item_ids: [] })).resultado?.isError, true);
+    assertEquals(x.escrituras, []);
+});
+
+Deno.test("regenerar_compra: sin confirmado solo vista previa (dry_run); con confirmado rehace y pasa drop_manual", async () => {
+    const vista = { dry_run: true, skipped: [{ id: 1, label: "Limón", quantity: 3, unit: "ud" }], edited: [], manual_duplicates: [{ id: 7, label: "Limón", quantity: 6, unit: "ud" }] };
+    const m = crearMundo({}, {}, {}, { "POST shopping/regenerate": (c) => ({ ok: true, status: 200, data: c.dry_run ? vista : { ...vista, dry_run: false, manual_dropped: true, sync: { added: 1, updated: 0, removed: 0 } } }) });
+    const r1 = await llamarTool(m, "regenerar_compra", { quitar_manuales_duplicados: true });
+    assertEquals(m.escrituras[0].cuerpo.dry_run, true);
+    assertEquals(m.escrituras[0].cuerpo.drop_manual, true);
+    const d1 = r1.datos as Record<string, unknown>;
+    assertEquals([d1.confirmado, (d1.ya_lo_tengo_del_menu as unknown[]).length, (d1.manuales_duplicados as unknown[]).length], [false, 1, 1]);
+    assertStringIncludes(String(d1.mensaje), "confirmado: true");
+    const r2 = await llamarTool(m, "regenerar_compra", { quitar_manuales_duplicados: true, confirmado: true });
+    assertEquals(m.escrituras[1].cuerpo.dry_run, false);
+    assertEquals((r2.datos as Record<string, unknown>).manuales_quitados, true);
+});
+
 // Servidor falso de artículos: replay por client_request_id (devuelve el artículo tal como está, 404 si se borró).
 const servidorCompra = () => {
     const porClave = new Map<string, number>();
