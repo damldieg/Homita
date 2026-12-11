@@ -107,7 +107,7 @@ const INGREDIENTE = z.object({
     texto: z.string().optional().describe("Nombre del alimento; se enlaza solo si coincide exactamente con el catálogo."),
     cantidad: z.number().nonnegative().optional(),
     unidad: z.enum(UNIDADES).optional(),
-    opcional: z.boolean().optional(),
+    opcional: z.boolean().optional().describe("Solo para extras o guarniciones prescindibles, nunca el ingrediente que da nombre al plato. Sale en la Compra marcado como opcional."),
     alergenos: z.array(z.string()).optional().describe("Solo para un alimento nuevo con crear_alimentos_faltantes: sus alérgenos ([] = ninguno)."),
     seccion: z.string().optional().describe("Solo para un alimento nuevo: sección de la compra."),
 });

@@ -314,9 +314,10 @@ end $$;
 -- ── MK6: grants ──
 do $$
 begin
-    -- 0059 añade p_edit_accepted (7 argumentos); sin 0059 (ida y vuelta de 0048) la firma es la de 0048 (6).
+    -- 0059 añade p_edit_accepted (7 argumentos) y 0061 p_keep_accepted (8); sin 0059 (ida y vuelta de 0048) la firma
+    -- es la de 0048 (6).
     if exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
-               and ((proname = 'upsert_meal_plan_items' and pronargs not in (6, 7))
+               and ((proname = 'upsert_meal_plan_items' and pronargs not in (6, 7, 8))
                  or (proname = 'create_recipe' and pronargs <> 8)))
        or (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'upsert_meal_plan_items') <> 1 then
         raise exception 'kito_menus MK6: quedan firmas antiguas';

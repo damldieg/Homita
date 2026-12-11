@@ -37,7 +37,7 @@ Deno.test("una semana: PATCH meal/plan/items con origin kito, revisión 0, sin d
     assertEquals((s.casillas as Obj[]).length, 8);
     assertEquals((s.casillas as Obj[])[0], {
         id: (s.casillas as Obj[])[0].id, fecha: "2030-01-07", franja: "dinner", tipo: "texto", titulo: "Plato 2030-01-07 dinner",
-        receta_id: null, estado: null, personas: [1, 2], comprobada: false, // texto libre: el servidor no lo comprueba
+        receta_id: null, estado: null, raciones: null, personas: [1, 2], comprobada: false, // texto libre: el servidor no lo comprueba
     });
     assertEquals(s.conflictos, []);
 });
@@ -122,6 +122,25 @@ Deno.test("semana aceptada o hecha por la persona: se salta con aviso y no se es
         assertEquals((d.semanas as Obj[])[0].estado, "saltada");
         assertEquals((d.avisos as string[]).length, 1);
     }
+});
+
+Deno.test("rellenar_aceptadas: en una semana aceptada escribe solo las franjas vacías con keep_accepted (0061)", async () => {
+    const a = mundoKito({ perfil: perfil() });
+    a.ponerPlan({ id: 5, week_start: SEMANA, status: "accepted", origin: "kito", revision: 4, unchecked_item_ids: [],
+        items: [casilla(1, "2030-01-08", "lunch", "Sopa")] });
+    const m = mundoMenus(a);
+    const { datos } = await llamarTool(m, "guardar_borrador", { rango: RANGO, casillas: casillas(), rellenar_aceptadas: true });
+    assertEquals(a.escrituras.length, 1, JSON.stringify(datos));
+    const cuerpo = a.escrituras[0].cuerpo;
+    assertEquals([cuerpo.keep_accepted, cuerpo.expected_revision], [true, 4]);
+    assertEquals((cuerpo.items as Obj[]).length, 7);
+    assert(!(cuerpo.items as Obj[]).some((i) => par(i) === "2030-01-08 lunch"));
+    // sin la marca, la semana aceptada se salta y el aviso dice cómo rellenarla
+    const b = mundoKito({ perfil: perfil() });
+    b.ponerPlan({ id: 5, week_start: SEMANA, status: "accepted", origin: "kito", revision: 4, unchecked_item_ids: [], items: [] });
+    const r = await llamarTool(mundoMenus(b), "guardar_borrador", { rango: RANGO, casillas: casillas() });
+    assertEquals(b.escrituras.length, 0);
+    assertStringIncludes(JSON.stringify(r.datos), "rellenar_aceptadas");
 });
 
 Deno.test("una semana de la persona se salta y la otra se escribe", async () => {

@@ -78,7 +78,7 @@ import {
 } from "./usecases/meals.ts";
 import {
     handleShoppingClearChecked, handleShoppingItemCheck, handleShoppingItemCreate, handleShoppingItemDelete,
-    handleShoppingItemQty, handleShoppingList, handleShoppingPreview, handleShoppingSync,
+    handleShoppingItemQty, handleShoppingList, handleShoppingPreview, handleShoppingRegenerate, handleShoppingSync,
 } from "./usecases/shopping.ts";
 import {
     handleFoodCreate, handleFoodDelete, handleFoodSearch, handleFoodUpdate, handleRecipeCreate,
@@ -211,6 +211,8 @@ const ROUTES: Record<string, { auth: boolean; home?: boolean; homeContext?: bool
     "PATCH /shopping/item/update": { auth: true, home: true, handler: (req, t) => handleShoppingItemQty(req, t) },
     "DELETE /shopping/item/delete": { auth: true, home: true, handler: (req, t) => handleShoppingItemDelete(req, t) },
     "DELETE /shopping/checked": { auth: true, home: true, handler: (req, t) => handleShoppingClearChecked(req, t) },
+    // 0061 (compra-menu-arreglos): rehacer la Compra del menú (vista previa por defecto).
+    "POST /shopping/regenerate": { auth: true, home: true, handler: (req, t) => handleShoppingRegenerate(req, t) },
 
     // dashboard-pantalla-hogar (0049, D-008): pantallas del hogar. La vinculación empieza sin sesión (la pantalla
     // muestra un código); confirmar y gestionar exigen X-Home-Id y display.manage (o calendar.manage) en la RPC.

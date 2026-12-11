@@ -1,6 +1,7 @@
 // guardar_borrador: guarda el menú de un rango como BORRADOR (origen Kito), una semana tras otra. Solo rellena casillas
 // libres: no borra nada, no toca casillas ocupadas ni `locked`, y salta las semanas aceptadas o hechas por la persona
-// (con aviso). Después comprueba cada semana (alergias, dietas, personas fuera) y devuelve los conflictos por semana.
+// (con aviso). Con `rellenar_aceptadas` (0061, solo si la persona lo pide) rellena las franjas vacías de una semana
+// aceptada sin devolverla a borrador (keep_accepted) y su Compra se actualiza. Después comprueba cada semana (alergias, dietas, personas fuera) y devuelve los conflictos por semana.
 // Es el espejo del modo rango de Kito (`proponerRango`), con las mismas reglas compartidas (`_shared/homita`).
 import { McpServer, z } from "../../deps.ts";
 import { evaluar, recetasNoComprobables } from "../../../_shared/homita/conflictos.ts";
@@ -121,15 +122,17 @@ export const guardarBorrador = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
         };
         const plan = await leerPlan(ctx.leer, semana);
         const existentes = plan === null ? [] : arr(plan.items).map(obj);
-        if (plan !== null && plan.status === "accepted") {
-            semanas.push(saltada("ya está aceptada: la cambia la persona en la app, no la toco."));
+        const rellenar = plan !== null && plan.status === "accepted" && a.rellenar_aceptadas === true;
+        if (plan !== null && plan.status === "accepted" && !rellenar) {
+            semanas.push(saltada("ya está aceptada: no la toco. Si la persona quiere rellenar sus franjas vacías, repite con rellenar_aceptadas: true (sigue aceptada y su Compra se actualiza); para cambiar casillas ya puestas, editar_menu con menu_aceptado: true."));
             continue;
         }
-        if (plan !== null && plan.origin !== "kito" && existentes.length > 0) {
+        if (plan !== null && plan.origin !== "kito" && existentes.length > 0 && !rellenar) {
             semanas.push(saltada("ya tiene un menú hecho por la persona; no lo piso."));
             continue;
         }
         const ocupadas = new Map(existentes.map((i) => [`${i.day}|${i.slot}`, i]));
+        // en una semana aceptada solo se rellenan franjas vacías y se deja aceptada (keep_accepted)
         const libres = platos.filter((p) => !ocupadas.has(`${p.dia}|${p.franja}`));
         const yaEstan = platos.filter((p) => {
             const e = ocupadas.get(`${p.dia}|${p.franja}`);
@@ -149,6 +152,7 @@ export const guardarBorrador = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
             const key = await idBorrador(ctx.uid, ctx.homeId, semana, revision, items);
             const r = await ctx.escribir("PATCH", "meal/plan/items", {
                 week_start: semana, expected_revision: revision, items, client_request_id: key, origin: "kito",
+                ...(rellenar ? { keep_accepted: true } : {}),
             });
             if (!r.ok) {
                 const base = r.status === 409
@@ -171,6 +175,7 @@ export const guardarBorrador = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> =
         const p = planMcp(planFinal);
         semanas.push({
             semana, estado, escritas: estado === "escrito" ? libres.length : 0,
+            ...(rellenar ? { sigue_aceptada: true } : {}),
             plan_id: p.plan_id, revision: p.revision, estado_plan: p.estado, casillas: p.casillas, ...v,
             ...(avisosSemana.length > 0 ? { avisos: avisosSemana } : {}),
         });
@@ -189,7 +194,7 @@ export const registrarBorrador = (server: McpServer, env: Entorno): void => {
     server.registerTool("guardar_borrador", {
         title: "Guardar el menú como borrador",
         description:
-            `Guarda como BORRADOR el menú de un rango de casillas (aunque cruce dos semanas: se guarda un plan por semana). Antes lee con leer_perfil, leer_semana y buscar_recetas (recetario e historial primero). Las recetas o platos de fuera se guardan ANTES con guardar_receta (con ingredientes) para que salga la Compra; \`texto\` es solo para cosas sueltas sin receta. Pasa \`rango\` (desde y hasta, ambos inclusive, fecha y franja: «esta noche» es dinner, «a mediodía» es lunch; conviértelo con la fecha de hoy de leer_perfil) y una casilla por día y franja con tipo receta (con receta_id), texto (con titulo), sobras o fuera (comer fuera). Solo rellena casillas libres: no borra nada, no toca lo bloqueado ni lo ya puesto, y salta las semanas ya aceptadas o hechas por la persona (con aviso). Reintentar es seguro. Devuelve por semana plan_id, revision, las casillas, los conflictos (alergias, dietas, personas fuera) y avisos; si hay conflictos o recetas sin comprobar, no se puede aceptar. Presenta el resultado como una tabla día por franja. Si está listo, pregunta a la persona; no aceptes sin su sí (aceptar_menu). ${AVISO_DATOS}`,
+            `Guarda como BORRADOR el menú de un rango de casillas (aunque cruce dos semanas: se guarda un plan por semana). Antes lee con leer_perfil, leer_semana y buscar_recetas (recetario e historial primero). Las recetas o platos de fuera se guardan ANTES con guardar_receta (con ingredientes) para que salga la Compra; \`texto\` es solo para cosas sueltas sin receta. Pasa \`rango\` (desde y hasta, ambos inclusive, fecha y franja: «esta noche» es dinner, «a mediodía» es lunch; conviértelo con la fecha de hoy de leer_perfil) y una casilla por día y franja con tipo receta (con receta_id), texto (con titulo), sobras o fuera (comer fuera). Solo rellena casillas libres: no borra nada, no toca lo bloqueado ni lo ya puesto, y salta las semanas ya aceptadas o hechas por la persona (con aviso), salvo con rellenar_aceptadas: true, que rellena las franjas VACÍAS de esas semanas sin devolverlas a borrador (solo si la persona pide completar un menú ya aceptado; la Compra se actualiza sola). Las raciones de cada casilla cuentan en la Compra (sin raciones, una por comensal) y las sobras suman raciones a la casilla cocinada anterior. Reintentar es seguro. Devuelve por semana plan_id, revision, las casillas, los conflictos (alergias, dietas, personas fuera) y avisos; si hay conflictos o recetas sin comprobar, no se puede aceptar. Presenta el resultado como una tabla día por franja. Si está listo, pregunta a la persona; no aceptes sin su sí (aceptar_menu). ${AVISO_DATOS}`,
         inputSchema: z.object({
             hogar: campoHogar,
             timezone: campoZona,
@@ -200,9 +205,10 @@ export const registrarBorrador = (server: McpServer, env: Entorno): void => {
                 tipo: z.enum(["receta", "texto", "sobras", "fuera"]).optional().describe("Por defecto receta si hay receta_id y texto si no."),
                 receta_id: z.number().int().positive().optional().describe("Id de una receta del recetario (buscar_recetas) o recién guardada."),
                 titulo: z.string().optional().describe("Nombre del plato; obligatorio si el tipo es texto."),
-                raciones: z.number().int().positive().optional(),
+                raciones: z.number().int().positive().optional().describe("Raciones a cocinar (cuentan en la Compra); sin ellas, una por comensal."),
                 personas: z.array(z.number().int().positive()).optional().describe("Ids de quienes comen; por defecto, todos los que están en casa."),
             })).describe("Una casilla por día y franja."),
+            rellenar_aceptadas: z.boolean().optional().describe("true solo si la persona pide completar las franjas vacías de una semana ya aceptada: sigue aceptada."),
         }),
         annotations: ANOTACIONES_ESCRITURA,
     }, ({ hogar, timezone, ...resto }) => escribirEnHogar(env, { hogar, timezone }, (ctx) => guardarBorrador(ctx, resto)));

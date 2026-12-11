@@ -13,11 +13,12 @@ export const casillaMcp = (c: Obj): Obj => ({
     titulo: c.titulo,
     receta_id: c.receta_id,
     estado: c.estado,
+    raciones: c.raciones,
     personas: c.personas,
     comprobada: c.comprobada,
 });
 
-/** Plan con casillas `{id, fecha, franja, tipo, titulo, receta_id, estado, personas, comprobada}`. */
+/** Plan con casillas `{id, fecha, franja, tipo, titulo, receta_id, estado, raciones, personas, comprobada}`. */
 export const planMcp = (plan: Obj): Obj => {
     const p = compactarPlan(plan);
     return { ...p, casillas: arr(p.casillas).map(obj).map(casillaMcp) };

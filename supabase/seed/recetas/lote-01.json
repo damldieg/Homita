@@ -90,7 +90,7 @@
         {"label": "Pollo entero", "quantity": 1, "unit": "ud", "food_name": "Pollo entero"},
         {"label": "Chorizo", "quantity": 200, "unit": "g", "food_name": "Chorizo"},
         {"label": "Morcilla", "quantity": 200, "unit": "g", "food_name": "Morcilla"},
-        {"label": "Tocino", "quantity": 100, "unit": "g", "food_name": null},
+        {"label": "Tocino", "quantity": 100, "unit": "g", "food_name": "Tocino"},
         {"label": "Zanahorias", "quantity": 3, "unit": "ud", "food_name": "Zanahoria"},
         {"label": "Patatas", "quantity": 4, "unit": "ud", "food_name": "Patata"},
         {"label": "Col", "quantity": 1, "unit": "ud", "food_name": "Col"},
@@ -116,7 +116,7 @@
         {"label": "Chorizo", "quantity": 200, "unit": "g", "food_name": "Chorizo"},
         {"label": "Morcilla", "quantity": 200, "unit": "g", "food_name": "Morcilla"},
         {"label": "Panceta", "quantity": 200, "unit": "g", "food_name": "Panceta"},
-        {"label": "Lacón", "quantity": 300, "unit": "g", "food_name": null},
+        {"label": "Lacón", "quantity": 300, "unit": "g", "food_name": "Lacón"},
         {"label": "Azafrán", "quantity": 1, "unit": "pizca", "food_name": "Azafrán"},
         {"label": "Aceite de oliva", "quantity": 2, "unit": "cda", "food_name": "Aceite de oliva"},
         {"label": "Sal", "quantity": null, "unit": "al gusto", "food_name": "Sal"}

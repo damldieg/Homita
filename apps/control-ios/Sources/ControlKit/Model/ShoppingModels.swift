@@ -52,11 +52,21 @@ public struct ShoppingItem: Codable, Equatable, Sendable, Identifiable {
     public var checkedBy: Int64?
     public var createdAt: String?
     public var updatedAt: String?
+    /// Ingrediente opcional de la receta (0061): se lista, pero no hace falta comprarlo.
+    public var optional: Bool
+    /// Básico de despensa (sal, aceite, especias…): «comprobar si queda» en vez de una cantidad (0061).
+    public var pantry: Bool
+    /// Cantidad que alguien añadió a mano sobre la del menú (0061).
+    public var extraQty: Double?
 
     public init(id: Int64, label: String, foodId: Int64? = nil, quantity: Double? = nil, unit: String = "ud",
                 section: String = "otros", origin: String = ShoppingOrigin.manual, planId: Int64? = nil,
                 sources: [ShoppingSource] = [], qtyOverridden: Bool = false, state: String = ShoppingState.pending,
-                checkedAt: String? = nil, checkedBy: Int64? = nil, createdAt: String? = nil, updatedAt: String? = nil) {
+                checkedAt: String? = nil, checkedBy: Int64? = nil, createdAt: String? = nil, updatedAt: String? = nil,
+                optional: Bool = false, pantry: Bool = false, extraQty: Double? = nil) {
+        self.optional = optional
+        self.pantry = pantry
+        self.extraQty = extraQty
         self.id = id
         self.label = label
         self.foodId = foodId
@@ -78,10 +88,14 @@ public struct ShoppingItem: Codable, Equatable, Sendable, Identifiable {
         case id, label, foodId = "food_id", quantity, unit, section, origin, planId = "plan_id", sources
         case qtyOverridden = "qty_overridden", state, checkedAt = "checked_at", checkedBy = "checked_by"
         case createdAt = "created_at", updatedAt = "updated_at"
+        case optional, pantry, extraQty = "extra_qty"
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        optional = try c.decodeIfPresent(Bool.self, forKey: .optional) ?? false
+        pantry = try c.decodeIfPresent(Bool.self, forKey: .pantry) ?? false
+        extraQty = try c.decodeIfPresent(Double.self, forKey: .extraQty)
         id = try c.decode(Int64.self, forKey: .id)
         label = try c.decode(String.self, forKey: .label)
         foodId = try c.decodeIfPresent(Int64.self, forKey: .foodId)

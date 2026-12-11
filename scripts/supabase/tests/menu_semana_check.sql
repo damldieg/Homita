@@ -640,7 +640,8 @@ begin
         jsonb_build_object('food_id', pg_temp.food_id('ZZMS Leche A'), 'quantity', 100, 'unit', 'ml'),
         jsonb_build_object('food_id', pg_temp.food_id('ZZMS Pollo'), 'quantity', 200, 'unit', 'g'),
         jsonb_build_object('food_id', pg_temp.food_id('ZZMS Pan'), 'quantity', 50, 'unit', 'g'),
-        jsonb_build_object('label', 'sal', 'unit', 'al gusto')));
+        -- sin alimento en el catálogo (0061 enlaza por nombre exacto: «sal» ya no quedaría sin food_id)
+        jsonb_build_object('label', 'ZZMS sal', 'unit', 'al gusto')));
     -- lunes a mediodía: B está fuera (MS8)
     v := upsert_meal_plan_items('2030-02-04', 0, jsonb_build_array(
         jsonb_build_object('day', '2030-02-04', 'slot', 'lunch', 'kind', 'recipe', 'recipe_id', (v_recipe->>'id')::bigint,
@@ -843,7 +844,9 @@ begin
             case when to_regprocedure('create_recipe(text,integer,integer,jsonb,jsonb,jsonb,uuid,text)') is not null
                  then 'create_recipe(text,integer,integer,jsonb,jsonb,jsonb,uuid,text)'
                  else 'create_recipe(text,integer,integer,jsonb,jsonb,jsonb)' end, 'update_recipe(bigint,jsonb)', 'delete_recipe(bigint)',
-            'get_meal_plan(date)', case when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean)') is not null
+            'get_meal_plan(date)', case when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean,boolean)') is not null
+                 then 'upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean,boolean)'
+                 when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean)') is not null
                  then 'upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text,boolean)'
                  when to_regprocedure('upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text)') is not null
                  then 'upsert_meal_plan_items(date,integer,jsonb,bigint[],uuid,text)'

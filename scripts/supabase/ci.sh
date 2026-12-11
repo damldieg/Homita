@@ -42,6 +42,10 @@
 #      reaplicar, RK4 y kito_menus_check MK1-MK7 otra vez (MK1-MK7 también corre en el paso 5). La más exterior de menús (LIFO).
 #   5-0059. recetas_comunes_check MX1-MX6 tras la semilla de recetas; rollback_0059 (RRX1-RRX2) antes de la ida y vuelta
 #      de 0048 y reaplicación de 0059 + MX1-MX6 al final.
+#   5-0061. compra_menu_check CM1-CM12 (0061, compra-menu-arreglos) en el paso 5 (en lugar de shopping_check, que ahora
+#      solo corre en la ida y vuelta de 0045, sin 0061) y tras la semilla de recetas; rollback_0061 (RCM1-RCM2) antes que
+#      rollback_0059 y reaplicación de 0061 al final (CM y MX otra vez). La fila '0061' se aparta con la de '0059' durante
+#      la ida y vuelta de calendarios.
 #   5-0047. recetas_seed.py --check, seed de recetas precargadas (dos cargas, la segunda INSERT 0 0), recetas_precargadas_check
 #      RP1-RP5 (0047) e ida y vuelta 0047 → rollback_0047 → 0047 + seed (RR1-RR3, RA5; la más externa, orden LIFO).
 #   5a. Ida y vuelta 0044 → rollback_0044_menus_semana → 0044 + semilla (menus-semana): RM4-RM6, RA3-RA4 y
@@ -206,7 +210,7 @@ run "deno test asistente" deno-test-asistente env NO_COLOR=1 deno test --no-prom
 expect_log "deno test asistente" deno-test-asistente '^ok \| [0-9]+ passed \| 0 failed'
 
 # Edge Function mcp (MCP de Claude, fases 1-2: lectura y escritura del menú) y el módulo compartido _shared/homita (lo usan Kito y el MCP):
-# deno check del cableado y tests con casos de uso y Auth falsos (verificador solo-OAuth, hogar, 42 herramientas, escritura con lista blanca propia,
+# deno check del cableado y tests con casos de uso y Auth falsos (verificador solo-OAuth, hogar, 45 herramientas, escritura con lista blanca propia,
 # protocolo real con createMcpHandler). --allow-env: importan los casos de uso de `api`, que leen el entorno al cargar.
 # El flujo con tokens OAuth reales va en cross_tenant_check.py (bloque MCP). La página de consentimiento
 # (web/oauth/consent) y su workflow de Pages se comprueban de forma estática.
@@ -306,10 +310,15 @@ run "SQL menu_semana_check" sql-menu-semana sql "$HERE/scripts/supabase/tests/me
 ms_pat=(); for i in $(seq 1 17); do ms_pat+=("ok MS$i([^0-9a-z]|\$)"); done
 expect_log "SQL menu_semana_check" sql-menu-semana "${ms_pat[@]}"
 
-# 0045 (menus-compra): suma de ingredientes, sincronización con el menú, artículos, permisos, RLS y kinds de client_request.
-run "SQL shopping_check" sql-shopping sql "$HERE/scripts/supabase/tests/shopping_check.sql"
+# 0045 (menus-compra): shopping_check SH1-SH11 describe la Compra de 0045 (por plan, sin despensa ni opcionales); con
+# 0061 aplicada ya no vale tal cual, así que corre en la ida y vuelta de 0045 (con 0044+0045 reaplicadas, sin 0061).
 sh_pat=(); for i in $(seq 1 11); do sh_pat+=("ok SH$i([^0-9a-z]|\$)"); done
-expect_log "SQL shopping_check" sql-shopping "${sh_pat[@]}"
+# 0061 (compra-menu-arreglos): raciones por casilla, sobras, una línea por alimento, opcionales, despensa y unidades de
+# compra, apuntes a mano que suman, editar/quitar, rellenar una semana aceptada y regenerar (CM1-CM12). Se repite tras
+# la semilla de recetas (CM11 mira la Fabada precargada) y tras su ida y vuelta, al final.
+cm_pat=(); for i in 1 4 5 6 7 8 9 10 11 12; do cm_pat+=("ok CM$i([^0-9a-z]|\$)"); done; cm_pat+=('ok CM2/CM3')
+run "SQL compra_menu_check" sql-compra-menu sql "$HERE/scripts/supabase/tests/compra_menu_check.sql"
+expect_log "SQL compra_menu_check" sql-compra-menu "${cm_pat[@]}"
 
 # 0048 (kito-menus): origin, estado de casilla, client_request_id en plan y receta, reglas de Kito, aislamiento y grants.
 run "SQL kito_menus_check" sql-kito-menus sql "$HERE/scripts/supabase/tests/kito_menus_check.sql"
@@ -408,6 +417,8 @@ expect_log "SQL recetas_precargadas_check" sql-recetas "${rp_pat[@]}"
 mx_pat=(); for i in $(seq 1 6); do mx_pat+=("ok MX$i([^0-9a-z]|\$)"); done
 run "SQL recetas_comunes_check" sql-recetas-comunes sql "$HERE/scripts/supabase/tests/recetas_comunes_check.sql"
 expect_log "SQL recetas_comunes_check" sql-recetas-comunes "${mx_pat[@]}"
+run "SQL compra_menu_check (con recetas precargadas)" sql-compra-menu2 sql "$HERE/scripts/supabase/tests/compra_menu_check.sql"
+expect_log "SQL compra_menu_check (con recetas precargadas)" sql-compra-menu2 "${cm_pat[@]}"
 
 run "SQL client_request_check" sql-client-request sql "$HERE/scripts/supabase/tests/client_request_check.sql"
 c_pat=(); for i in $(seq 1 9); do c_pat+=("ok C$i([^0-9a-z]|\$)"); done
@@ -575,7 +586,7 @@ expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos 
 # (menús) no toca nada de calendario, así que su fila se aparta solo durante esta ida y vuelta (0060 → 0057 → 0056) (solo BD local)
 # y se vuelve a registrar al salir; su propia ida y vuelta va más abajo, junto a la de 0048.
 run "SQL aparta la fila '0059' (ida y vuelta 0057/0056)" sql-hide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
-    "delete from supabase_migrations.schema_migrations where version = '0059'"
+    "delete from supabase_migrations.schema_migrations where version in ('0059', '0061')"
 run "SQL calendar_catalog_rollback_check" sql-rb0060 sql_expanded "$HERE/scripts/supabase/tests/calendar_catalog_rollback_check.sql"
 rb60_ok=1
 for i in 1 2 3 4 5; do grep -Eq "ok RCAT$i([^0-9]|\$)" "$OUT/sql-rb0060.log" || rb60_ok=0; done
@@ -629,7 +640,7 @@ else
     FAILED+=("ida y vuelta 0060 (rollback_0060 no quedó en verde; no se toca 0057/0056: la BD local queda a medias, repetir ci.sh)")
 fi
 run "SQL vuelve a registrar la fila '0059'" sql-unhide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
-    "insert into supabase_migrations.schema_migrations (version, statements, name) values ('0059', null, 'menus_recetas_comunes_y_errores') on conflict (version) do nothing"
+    "insert into supabase_migrations.schema_migrations (version, statements, name) values ('0059', null, 'menus_recetas_comunes_y_errores'), ('0061', null, 'compra_menu_arreglos') on conflict (version) do nothing"
 
 # 0055 (compra de pantalla) depende de 0050: se revierte antes que su rollback y se reaplica tras su reaplicación final.
 run "SQL 0055 rollback (LIFO antes de 0050)" sql-rb0055-b sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
@@ -854,6 +865,12 @@ else
     FAILED+=("ida y vuelta 0041 (rollback_0041 no quedó en verde; repetir ci.sh)")
 fi
 
+# 0061 (compra-menu-arreglos) redefine upsert_meal_plan_items sobre 0059 y la Compra de 0045: se revierte la primera
+# (LIFO) y se reaplica la última, al final. Su guarda LIFO no ve filas posteriores a '0061'.
+run "SQL rollback_0061" sql-rb0061 sql "$HERE/scripts/supabase/rollback/rollback_0061.sql"
+run "SQL compra_menu_rollback_check" sql-rb0061-chk sql "$HERE/scripts/supabase/tests/compra_menu_rollback_check.sql"
+expect_log "SQL compra_menu_rollback_check" sql-rb0061-chk 'ok RCM1([^0-9]|$)' 'ok RCM2([^0-9]|$)'
+
 # 0059 (mcp-recetas-presupuesto) redefine upsert_meal_plan_items sobre 0048: se revierte ANTES de la ida y vuelta de 0048
 # (LIFO) y se reaplica al final, tras reaplicar 0048.
 run "SQL rollback_0059" sql-rb0059 sql "$HERE/scripts/supabase/rollback/rollback_0059.sql"
@@ -1017,6 +1034,14 @@ run "SQL pantalla_seleccion_check (tras reaplicar 0058)" sql-ra0058-check sql "$
 expect_log "SQL pantalla_seleccion_check (tras reaplicar 0058)" sql-ra0058-check 'ok PS-clean'
 expect_log "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check 'ok MH-clean'
 
+# Reaplicación de 0061 (la más nueva de menús y Compra: cierra su ida y vuelta, tras 0059 y la reaplicación final de 0055).
+run "SQL 0061 reaplicada (final)" sql-ra0061 sql "$HERE/supabase/migrations/0061_compra_menu_arreglos.sql"
+sleep 1 # notify pgrst: PostgREST recarga el esquema
+run "SQL compra_menu_check (tras reaplicar 0061)" sql-ra0061-cm sql "$HERE/scripts/supabase/tests/compra_menu_check.sql"
+expect_log "SQL compra_menu_check (tras reaplicar 0061)" sql-ra0061-cm "${cm_pat[@]}"
+run "SQL recetas_comunes_check (tras reaplicar 0061)" sql-ra0061-mx sql "$HERE/scripts/supabase/tests/recetas_comunes_check.sql"
+expect_log "SQL recetas_comunes_check (tras reaplicar 0061)" sql-ra0061-mx "${mx_pat[@]}"
+
 if [ "${#FAILED[@]}" -gt 0 ]; then
     echo
     echo "FALLARON ${#FAILED[@]} paso(s):"
@@ -1024,4 +1049,4 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
     exit 1
 fi
 echo
-echo "ci.sh: todo ok (deno check/test procesar-feedback y asistente, deno test api calendar/events types; SQL incl. calendar_types CT1-CT14 y CT7c, OC1-OC14 y AL1-AL8b con ida y vuelta 0056 (GCT1-GCT2, RCT1-RCT5, RACT1-RACT2), invitaciones N1-N22, K1-K8, client_request C1-C9, assistant_usage U1-U7, task_priority P1-P10, task_person_access A1-A9, get_persons GP1-GP4, task_hidden H1-H12, task_list_position TP1-TP8, meal_profile MP1-MP11, menu_semana MS1-MS17, guardas de rollback G0-G3, G38-1 y G39-1, feedback B1-B8 y F1-F12; contract_check ${contract_full}/${contract_full}, cross_tenant ${expected}/${expected}; ida y vuelta 0039 → rollback → [0038 → rollback → (0037 → rollback → (0035 → rollback → 0035) → 0037) → 0038] → 0039 con RBH1-5, contract pre-0039 ${contract_pre39}/${contract_pre39}, RB38-1..5, PR1-PR4, contract pre-0037 ${contract_pre}/${contract_pre}, RB1-RB4, guarda 0030 E0-E2, RA1-RA2, PA1-PA3, P1-P10, C1-C9, RA38-1, A1-A9, GP1-GP4, RAH1-3 y H1-H12; ida y vuelta 0040 con TR1-TR3, contract ${contract_nopos}/${contract_nopos} sin position, TA1-TA2 y TP1-TP8; ida y vuelta 0047 (la más externa) con RR1-RR3, RA5 y RP1-RP5; ida y vuelta 0045 (anidada en la de 0044) con RS1-RS4 y SH1-SH11; ida y vuelta 0044 con RM4-RM6, RA3-RA4 y MS1-MS17; shopping_check SH1-SH11; ida y vuelta 0043 con RM1-RM3, RA1-RA2 y MP1-MP11; meal_profile_countries_check MC1-MC5; ida y vuelta 0046 con RC1-RC4)"
+echo "ci.sh: todo ok (deno check/test procesar-feedback y asistente, deno test api calendar/events types; SQL incl. calendar_types CT1-CT14 y CT7c, OC1-OC14 y AL1-AL8b con ida y vuelta 0056 (GCT1-GCT2, RCT1-RCT5, RACT1-RACT2), invitaciones N1-N22, K1-K8, client_request C1-C9, assistant_usage U1-U7, task_priority P1-P10, task_person_access A1-A9, get_persons GP1-GP4, task_hidden H1-H12, task_list_position TP1-TP8, meal_profile MP1-MP11, menu_semana MS1-MS17, guardas de rollback G0-G3, G38-1 y G39-1, feedback B1-B8 y F1-F12; contract_check ${contract_full}/${contract_full}, cross_tenant ${expected}/${expected}; ida y vuelta 0039 → rollback → [0038 → rollback → (0037 → rollback → (0035 → rollback → 0035) → 0037) → 0038] → 0039 con RBH1-5, contract pre-0039 ${contract_pre39}/${contract_pre39}, RB38-1..5, PR1-PR4, contract pre-0037 ${contract_pre}/${contract_pre}, RB1-RB4, guarda 0030 E0-E2, RA1-RA2, PA1-PA3, P1-P10, C1-C9, RA38-1, A1-A9, GP1-GP4, RAH1-3 y H1-H12; ida y vuelta 0040 con TR1-TR3, contract ${contract_nopos}/${contract_nopos} sin position, TA1-TA2 y TP1-TP8; ida y vuelta 0047 (la más externa) con RR1-RR3, RA5 y RP1-RP5; ida y vuelta 0045 (anidada en la de 0044) con RS1-RS4 y SH1-SH11; ida y vuelta 0044 con RM4-RM6, RA3-RA4 y MS1-MS17; compra_menu_check CM1-CM12 con ida y vuelta 0061 (RCM1-RCM2); ida y vuelta 0043 con RM1-RM3, RA1-RA2 y MP1-MP11; meal_profile_countries_check MC1-MC5; ida y vuelta 0046 con RC1-RC4)"

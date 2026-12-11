@@ -147,7 +147,7 @@ struct ShoppingView: View {
         }
     }
 
-    static let units = ["g", "kg", "ml", "l", "ud", "cda", "cdta", "pizca"]
+    static let units = ["g", "kg", "ml", "l", "ud", "cda", "cdta", "pizca", "bote", "cabeza", "manojo", "paquete"]
 
     private func add() async {
         let ok = await store.add(label: newLabel, quantity: Self.parse(newQuantity), unit: newUnit, food: pickedFood)
@@ -191,7 +191,9 @@ struct ShoppingView: View {
                 .tint(Palette.accent)
         }
         .swipeActions(edge: .trailing) {
-            Button("Borrar", role: .destructive) { Task { await store.delete(item) } }
+            // «Quitar» lo saca de la lista sin marcarlo como «Ya lo tengo» (0061): si viene del menú,
+            // la sincronización no lo vuelve a crear, pero tampoco sale con el icono de casa.
+            Button("Quitar", role: .destructive) { Task { await store.delete(item) } }
             Button("Cantidad") {
                 quantityText = item.quantity.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
                 quantityEditing = item
@@ -199,10 +201,12 @@ struct ShoppingView: View {
         }
     }
 
-    /// «Para: Lasaña, Ensalada» (platos distintos) y «Ya lo tengo» si aplica.
+    /// «Ya lo tengo», «Opcional», «Despensa: comprobar» y «Para: Lasaña, Ensalada» (platos distintos).
     static func detail(_ item: ShoppingItem) -> String? {
         var parts: [String] = []
         if item.isSkipped { parts.append("Ya lo tengo") }
+        if item.optional { parts.append("Opcional") }
+        if item.pantry && item.isPending { parts.append("Despensa: comprobar") }
         var seen = Set<String>()
         let dishes = item.sources.compactMap(\.name).filter { seen.insert($0).inserted }
         if !dishes.isEmpty { parts.append("Para: " + dishes.joined(separator: ", ")) }

@@ -1,7 +1,7 @@
 // /shopping* (0045, change menus-compra; D-008 rutas aditivas): la Compra del hogar, sincronizada con el
 // menú aceptado. Casos de uso finos sobre las RPC list_shopping, preview_meal_shopping, sync_meal_shopping,
-// create_shopping_item, set_shopping_item_state, update_shopping_item_qty, delete_shopping_item y
-// clear_checked_shopping: la Edge solo comprueba la forma (ids enteros, estado, client_request_id);
+// create_shopping_item, set_shopping_item_state, update_shopping_item_qty, delete_shopping_item,
+// clear_checked_shopping y regenerate_meal_shopping (0061): la Edge solo comprueba la forma (ids enteros, estado, client_request_id);
 // permisos (menu.view lee, menu.shopping.edit escribe), hogar (X-Home-Id o fn_home_for_root_create) y valores
 // los valida la RPC. Errores por rpcPassHome: Not Found → 404, Not Allowed → 403, Invalid shopping item |
 // Invalid meal plan | Invalid client_request_id → 400.
@@ -80,16 +80,33 @@ export const handleShoppingItemCheck = async (req: Request, token: string): Prom
     return rpcPassHome(await rpc("set_shopping_item_state", args, token));
 };
 
-// PATCH /shopping/item/update {id, quantity, unit?} — la cantidad editada deja de sincronizarse
+// PATCH /shopping/item/update {id, quantity?, unit?, label?} — la cantidad editada deja de sincronizarse (0061: también la
+// etiqueta; con solo label, la cantidad no cambia; unit solo con quantity, lo valida la RPC)
 export const handleShoppingItemQty = async (req: Request, token: string): Promise<Response> => {
     const input = await contractBodyOnly(req);
     if (!isIntId(input.id)) return errShoppingItemIdRequired();
-    if (typeof input.quantity !== "number" || !Number.isFinite(input.quantity) || !isOptString(input.unit ?? null)) {
+    const hasQty = input.quantity !== undefined && input.quantity !== null;
+    if ((hasQty && (typeof input.quantity !== "number" || !Number.isFinite(input.quantity)))
+        || !isOptString(input.unit ?? null) || !isOptString(input.label ?? null)
+        || (!hasQty && (input.label === undefined || input.label === null))) {
         return errInvalidShoppingItem();
     }
-    const args: Record<string, unknown> = { p_item_id: input.id, p_quantity: input.quantity };
+    const args: Record<string, unknown> = { p_item_id: input.id };
+    if (hasQty) args.p_quantity = input.quantity;
     if (input.unit != null) args.p_unit = input.unit;
+    if (input.label != null) args.p_label = input.label;
     return rpcPassHome(await rpc("update_shopping_item_qty", args, token));
+};
+
+// POST /shopping/regenerate {drop_manual?, dry_run?} (0061) — rehace la Compra del menú; por defecto solo la vista previa
+export const handleShoppingRegenerate = async (req: Request, token: string): Promise<Response> => {
+    const input = await contractBodyOnly(req);
+    for (const k of ["drop_manual", "dry_run"]) {
+        if (input[k] !== undefined && input[k] !== null && typeof input[k] !== "boolean") return errInvalidShoppingItem();
+    }
+    return rpcPassHome(await rpc("regenerate_meal_shopping", {
+        p_drop_manual: input.drop_manual === true, p_dry_run: input.dry_run !== false,
+    }, token));
 };
 
 // DELETE /shopping/item/delete?id= (o body {id}) — manual: se borra; de origen menu: «ya lo tengo» y oculto
