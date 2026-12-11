@@ -103,6 +103,10 @@ private struct EventFormBody: View {
     @State private var year: String
     @State private var showDeleteConfirm = false
     @State private var isWorking = false
+    /// Estado de los campos del tipo (T12, 0060): texto por clave (text/number/year) y persona
+    /// elegida por clave (person). Los marcadores `end_date` van en la columna `end_date`.
+    @State private var fieldTexts: [String: String]
+    @State private var fieldPersons: [String: Int]
 
     @FocusState private var titleFocused: Bool
     @FocusState private var nameFocused: Bool
@@ -139,6 +143,9 @@ private struct EventFormBody: View {
         _birthdayMode = State(initialValue: event?.details?.person_id != nil ? .person : .text)
         _personId = State(initialValue: event?.details?.person_id)
         _year = State(initialValue: event?.details?.year.map(String.init) ?? "")
+        let initialFields = EventFormModel.initialFieldState(details: event?.details)
+        _fieldTexts = State(initialValue: initialFields.texts)
+        _fieldPersons = State(initialValue: initialFields.persons)
     }
 
     // MARK: - Derivados
@@ -199,8 +206,10 @@ private struct EventFormBody: View {
     }
 
     private var endDateString: String? {
-        supportsEndDate && hasEndDate && !config.isBirthday && !allDay
-            ? PHPDateTime.formatDay(endDate) : nil
+        guard supportsEndDate, !config.isBirthday else { return nil }
+        // 0060: fin obligatorio del tipo (Vacaciones) → siempre presente, también en todo el día.
+        if config.endDateRequired { return PHPDateTime.formatDay(endDate) }
+        return hasEndDate && !allDay ? PHPDateTime.formatDay(endDate) : nil
     }
 
     private var dateAtString: String {
@@ -225,10 +234,17 @@ private struct EventFormBody: View {
         } else {
             computedTitle = trimmedTitle
         }
-        let details: EventDetails? = config.isBirthday
-            ? EventDetails(name: birthdayName, person_id: birthdayMode == .person ? personId : nil,
-                           year: parsedYear)
-            : nil
+        let details: EventDetails?
+        switch config {
+        case .birthday:
+            details = EventDetails(name: birthdayName, person_id: birthdayMode == .person ? personId : nil,
+                                   year: parsedYear)
+        case .fields(_, let fields, _):
+            // 0060: cada campo con valor; nil si el usuario no rellenó ninguno.
+            details = EventFormModel.fieldDetails(fields: fields, texts: fieldTexts, persons: fieldPersons)
+        case .general:
+            details = nil
+        }
         return EventDraft(
             calendarId: calendarId,
             title: computedTitle,
@@ -343,6 +359,10 @@ private struct EventFormBody: View {
     @ViewBuilder
     private var generalContent: some View {
         titleField
+        if !config.detailFields.isEmpty {
+            divider
+            typeFieldRows
+        }
         divider
         calendarRow
         if !isRoutineSession {
@@ -393,12 +413,98 @@ private struct EventFormBody: View {
     }
 
     private var titleField: some View {
-        TextField("Título", text: $title)
+        // Con plantilla de título el backend lo genera (0060): opcional para los tipos nuevos.
+        TextField(hasTitleTemplate ? "Título (opcional)" : "Título", text: $title)
             .font(HomitaFont.inter(20, weight: .semibold, relativeTo: .title3))
             .foregroundStyle(Palette.ink)
             .focused($titleFocused)
             .accessibilityIdentifier("event.title")
             .padding(.vertical, 6)
+    }
+
+    /// El tipo trae plantilla de título (`title_template`, 0060): el backend lo genera si va vacío.
+    private var hasTitleTemplate: Bool {
+        if case .fields(_, _, let template) = config { return template != nil }
+        return false
+    }
+
+    // MARK: - Campos del tipo (T12, 0060)
+
+    /// Filas de los `fields` del tipo: texto, número (teclado decimal), año y selector de persona
+    /// (solo mascotas si el campo pide `kind "pet"`). El marcador `end_date` se pinta en
+    /// `dateRows`, no aquí.
+    private var typeFieldRows: some View {
+        ForEach(config.detailFields, id: \.key) { field in
+            fieldRow(field)
+        }
+    }
+
+    @ViewBuilder
+    private func fieldRow(_ field: CalendarTypeField) -> some View {
+        switch field.type {
+        case .text, .number, .year:
+            fieldTextRow(field)
+        case .person:
+            personFieldSection(field)
+        case .endDate, .unknown:
+            EmptyView()
+        }
+    }
+
+    private func fieldTextRow(_ field: CalendarTypeField) -> some View {
+        HomitaLabeledRow(field.label ?? field.key) {
+            TextField(field.required == true ? field.label ?? field.key : "Opcional", text: fieldTextBinding(field))
+                #if os(iOS)
+                .keyboardType(field.type == .number ? .decimalPad : field.type == .year ? .numberPad : .default)
+                #endif
+                .multilineTextAlignment(.trailing)
+                .frame(width: field.type == .text ? 180 : 90)
+                .foregroundStyle(Palette.ink)
+                .accessibilityIdentifier("event.field.\(field.key)")
+        }
+    }
+
+    /// Selector de persona de un campo: la lista del hogar completa, o solo mascotas si el campo
+    /// trae `kind "pet"` (Mascota, 0060). Una sola elegida por clave.
+    private func personFieldSection(_ field: CalendarTypeField) -> some View {
+        let eligible = EventFormModel.eligiblePersons(for: field, persons: persons.persons)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(field.label ?? field.key)
+                .font(HomitaFont.inter(14, weight: .semibold, relativeTo: .footnote))
+                .foregroundStyle(Palette.inkSoft)
+                .padding(.bottom, 4)
+            if eligible.isEmpty {
+                HomitaFootnote(text: field.kind == "pet" ? "No hay mascotas en el hogar." : "No hay personas que elegir.")
+            } else {
+                ForEach(eligible, id: \.id) { person in
+                    Button {
+                        fieldPersons[field.key] = person.id
+                    } label: {
+                        HStack(spacing: 12) {
+                            PersonAvatar(name: person.name, colorHex: person.color, size: 28)
+                            Text(person.name)
+                                .font(HomitaFont.inter(17, weight: .medium, relativeTo: .body))
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                            Image(systemName: fieldPersons[field.key] == person.id ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(fieldPersons[field.key] == person.id ? Palette.accent : Palette.inkMuted)
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("event.field.\(field.key).\(person.id)")
+                }
+            }
+        }
+    }
+
+    private func fieldTextBinding(_ field: CalendarTypeField) -> Binding<String> {
+        Binding(
+            get: { fieldTexts[field.key] ?? "" },
+            set: { fieldTexts[field.key] = $0 }
+        )
     }
 
     private var nameField: some View {
@@ -481,14 +587,30 @@ private struct EventFormBody: View {
     private var dateRows: some View {
         if allDay {
             HomitaDatePicker(title: "Día", selection: $startDate, components: .date)
+            if supportsEndDate, config.endDateRequired {
+                requiredEndDateRow
+            }
         } else {
             HomitaDatePicker(title: "Empieza", selection: $startDate, components: [.date, .hourAndMinute])
             if supportsEndDate {
-                HomitaToggle(title: "Termina", isOn: $hasEndDate)
-                if hasEndDate {
-                    HomitaDatePicker(title: "Fin", selection: $endDate, components: .date)
+                if config.endDateRequired {
+                    requiredEndDateRow
+                } else {
+                    HomitaToggle(title: "Termina", isOn: $hasEndDate)
+                    if hasEndDate {
+                        HomitaDatePicker(title: "Fin", selection: $endDate, components: .date)
+                    }
                 }
             }
+        }
+    }
+
+    /// Fin obligatorio del tipo (0060, p. ej. Vacaciones): la fila marcada, sin interruptor.
+    private var requiredEndDateRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HomitaDatePicker(title: "Fin · obligatorio", selection: $endDate, components: .date)
+                .accessibilityIdentifier("event.endDate")
+            HomitaFootnote(text: "Este tipo de calendario exige la fecha de fin.")
         }
     }
 

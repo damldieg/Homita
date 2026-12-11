@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Detalle/edición de calendario: en alta, selector de tipo (desplegable en fila), nombre, color,
-/// «¿Con quién lo compartes?» y aviso por defecto; en edición (owner), el aviso por defecto y
-/// «Convertir en Cumpleaños» con hoja de vista previa y confirmación. También los flags propios
-/// `widget`/`dashboard`, las personas con acceso y el borrado.
+/// Detalle/edición de calendario: en alta, cuadrícula de tarjetas por tipo (T11, 0060: icono y
+/// color del catálogo, nombre y una línea), nombre, color, «¿Con quién lo compartes?» y aviso por
+/// defecto; en edición (owner), el aviso por defecto y «Convertir en Cumpleaños» con hoja de vista
+/// previa y confirmación. También los flags propios `widget`/`dashboard`, las personas con acceso
+/// y el borrado.
 struct CalendarDetailView: View {
     @Bindable var store: CalendarStore
     let calendar: CalendarEntry?
@@ -209,7 +210,7 @@ struct CalendarDetailView: View {
     private var calendarPanel: some View {
         HomitaPanel("Calendario", systemImage: "calendar") {
             if calendar == nil {
-                typeMenu
+                typeGrid
             } else {
                 HomitaLabeledRow("Tipo") {
                     Text(selectedTypeName)
@@ -222,33 +223,57 @@ struct CalendarDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var typeMenu: some View {
-        Menu {
-            ForEach(model.availableTypes, id: \.code) { type in
-                Button {
-                    typeCode = type.code
-                } label: {
-                    if typeCode == type.code {
-                        Label(type.name, systemImage: "checkmark")
-                    } else {
-                        Text(type.name)
-                    }
+    /// Cuadrícula de tarjetas por tipo (T11, 0060), en dos columnas: icono con el color del
+    /// catálogo, nombre y una línea con los defaults. La tarjeta tocada queda marcada; sustituye
+    /// al desplegable del alta.
+    private var typeGrid: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                      spacing: 10) {
+                ForEach(model.availableTypes, id: \.code) { type in
+                    typeCard(type)
                 }
-                .accessibilityIdentifier("calendar.type.\(type.code)")
             }
-        } label: {
-            HomitaLabeledRow("Tipo") {
-                HStack(spacing: 4) {
-                    Text(selectedTypeName)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                }
-                .font(HomitaFont.inter(15, weight: .medium, relativeTo: .subheadline))
-                .foregroundStyle(Palette.ink)
-            }
+            HomitaFootnote(text: "El tipo define los campos del formulario de evento.")
         }
-        .accessibilityIdentifier("calendar.type")
-        HomitaFootnote(text: "El tipo define los campos del formulario de evento.")
+    }
+
+    private func typeCard(_ type: CalendarTypeEntry) -> some View {
+        let tint = Color(hex: type.color)
+        let isSelected = typeCode == type.code
+        return Button {
+            typeCode = type.code
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: CalendarWeekLayout.cardIconName(type.icon))
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(tint)
+                Text(type.name)
+                    .font(HomitaFont.inter(15, weight: .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                Text(CalendarFormModel.typeBlurb(for: type))
+                    .font(HomitaFont.inter(12, relativeTo: .caption))
+                    .foregroundStyle(Palette.inkSoft)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected ? tint.opacity(0.08) : Palette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isSelected ? tint : Palette.cardBorder, lineWidth: isSelected ? 2 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("calendar.type.\(type.code)")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     private var sharePanel: some View {

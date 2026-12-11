@@ -34,6 +34,10 @@
 #      calendar_alarm_check AL1-AL8b (0056, calendario-tipos-base) en el paso 5; tras contract y cross_tenant, ida y
 #      vuelta 0056: guardas GCT1-GCT2 (rollback_0030/0027 con 0056 aplicada), rollback_0056 (RCT1-RCT5),
 #      reaplicación (RACT1-RACT2, CT14), CT/OC/AL otra vez y contract_check completo.
+#   5-0060. calendar_catalog_check CAT1-CAT6 (0060, calendario-tipos-catalogo) en el paso 5 (8 tipos); tras
+#      contract y cross_tenant, ida y vuelta LIFO 0060 → 0057 → 0056 → 0056 → 0057 → 0060: RCAT1-RCAT5
+#      (rollback_0060 antes del de 0057), la de 0056 tal cual (RACT1 count=2 vale: 0060 ya se revirtió),
+#      reaplicación 0057 (RACV) y 0060 (RACAT1), CAT otra vez y contract final con 8 tipos.
 #   5c. Ida y vuelta 0048 → rollback_0048_menus_kito → [rollbacks de 0047, 0046, 0045 y 0044] → 0048 (kito-menus): RK1-RK3 y, tras
 #      reaplicar, RK4 y kito_menus_check MK1-MK7 otra vez (MK1-MK7 también corre en el paso 5). La más exterior de menús (LIFO).
 #   5-0059. recetas_comunes_check MX1-MX6 tras la semilla de recetas; rollback_0059 (RRX1-RRX2) antes de la ida y vuelta
@@ -278,6 +282,12 @@ run "SQL calendar_occurrences_check" sql-calendar-occurrences sql "$HERE/scripts
 expect_log "SQL calendar_occurrences_check" sql-calendar-occurrences "${oc_pat[@]}"
 run "SQL calendar_alarm_check" sql-calendar-alarm sql "$HERE/scripts/supabase/tests/calendar_alarm_check.sql"
 expect_log "SQL calendar_alarm_check" sql-calendar-alarm "${al_pat[@]}"
+# 0060 (calendario-tipos-catalogo): catálogo exacto de 8 tipos (CT1 solo asera el subconjunto 0056),
+# obligatorios por tipo, number, mascota (kind pet), fin obligatorio por tipo (trigger) y títulos con
+# {clave.name}. Corre con las tres migraciones aplicadas; en la ida y vuelta se repite tras reaplicar 0060.
+cat_pat=('ok CAT-clean'); for i in $(seq 1 6); do cat_pat+=("ok CAT$i([^0-9a-z]|\$)"); done
+run "SQL calendar_catalog_check" sql-calendar-catalog sql "$HERE/scripts/supabase/tests/calendar_catalog_check.sql"
+expect_log "SQL calendar_catalog_check" sql-calendar-catalog "${cat_pat[@]}"
 
 # 0057 (calendario-tipos-conversion): vista previa sin escrituras, aplicación con copia y name extraído,
 # duplicados, revert byte a byte, deriva 409, authz, validación de p_type, hogares nuevos, sin acceso a
@@ -535,62 +545,88 @@ expected="$(sed -n 's/^EXPECTED_CASES = \([0-9]*\).*/\1/p' "$HERE/scripts/supaba
 [ -n "$expected" ] || FAILED+=("cross_tenant_check.py (sin EXPECTED_CASES)")
 expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos ok"
 
-# Ida y vuelta 0057 → rollback_0057 → [ida y vuelta 0056] → 0057 (calendario-tipos-conversion), en serie
-# tras el contract y cross_tenant principales y antes del bloque 0055/0050 (ninguna otra ida y vuelta
-# toca estas funciones). 0057 va por fuera de 0056 (LIFO): rollback_0056 aborta con '0057' registrada
-# en schema_migrations, así que el check de 0057 confirma su rollback (RCV1-RCV4: guarda de copias
-# salvo force, drops confirmados, idempotencia y la guarda de rollback_0056) y al final borra la fila
-# '0057' (solo BD local, guard loopback del propio check); la reaplicación de 0057 la reinserta. Si el
-# rollback de 0057 no queda en verde no se toca 0056 (FAILED+=, mismo patrón rb56_ok).
+# Ida y vuelta LIFO 0060 → 0057 → [0056 → rollback_0056 → 0056] → 0057 → 0060 (calendario-tipos-catalogo
+# por fuera de calendario-tipos-conversion por fuera de calendario-tipos-base), en serie tras el contract
+# y cross_tenant principales y antes del bloque 0055/0050 (ninguna otra ida y vuelta toca estas funciones).
+# rollback_0060 va ANTES del de 0057/0056 (LIFO): RCAT1-RCAT5 confirman su rollback (guarda de
+# rollback_0057 con '0060' registrada, caso con calendarios de un tipo nuevo → nada se borra, caso sin
+# calendarios → 6 filas, trigger y cuerpos 0056 restaurados (md5), idempotencia) y al final borra la fila
+# '0060' (solo BD local, guard loopback del propio check) porque rollback_0057/0056 abortan con versión >
+# su número; la reaplicación de 0060 (RACAT1) la reinserta. Precondición verificada por RCAT: sin
+# calendarios de los 6 tipos nuevos al empezar (CAT y contract limpian los suyos; si quedase alguno,
+# rollback_0060 dejaría los tipos por diseño y RACT1 count=2 fallaría: RCAT aborta antes de seguir).
+# Si el rollback de 0060 no queda en verde no se toca 0057/0056 (FAILED+=, mismo patrón rb56_ok/rb57_ok).
+# 0057 va por fuera de 0056 (LIFO): rollback_0056 aborta con '0057' registrada en schema_migrations,
+# así que el check de 0057 confirma su rollback (RCV1-RCV4: guarda de copias salvo force, drops
+# confirmados, idempotencia y la guarda de rollback_0056) y al final borra la fila '0057' (solo BD
+# local, guard loopback del propio check); la reaplicación de 0057 la reinserta. Si el rollback de
+# 0057 no queda en verde no se toca 0056 (FAILED+=, mismo patrón rb56_ok).
 # Ida y vuelta 0056 → rollback_0056 → 0056 (calendario-tipos-base): primero las guardas LIFO (GCT1-GCT2:
-# rollback_0030 y rollback_0027 abortan con 0056 aplicada; tienen que correr con 0056 puesta), después el rollback
-# confirmado (RCT1-RCT5: sin tabla ni columnas, md5 y ACL = reset 0001-0055, aridad vieja, segunda ejecución), la
-# reaplicación (RACT1-RACT2 y CT14: 0 calendarios nuevos al aplicar 0056 sobre datos existentes) y otra vez CT/OC/AL.
-# Tras reaplicar 0056: RACV1 reaplica 0057 + la fila '0057', CV otra vez y recién ahí el contract completo
-# (los casos de conversión de contract_check necesitan 0057 puesta: el contract «tras reaplicar 0056» se
-# mueve tras la reaplicación de 0057). Sin contract sobre el esquema revertido: la Edge nueva lee
-# calendar.type/defaults.
+# rollback_0030 y rollback_0027 abortan con 0056 aplicada; tienen que correr con 0056 puesta), después el
+# rollback confirmado (RCT1-RCT5: sin tabla ni columnas, md5 y ACL = reset 0001-0055, aridad vieja,
+# segunda ejecución), la reaplicación (RACT1-RACT2 y CT14: 0 calendarios nuevos al aplicar 0056 sobre
+# datos existentes; count=2 vale: 0060 ya se revirtió) y otra vez CT/OC/AL (con 2 tipos: CT1/CT2 aseran
+# el subconjunto 0056). Tras reaplicar 0056: RACV1 reaplica 0057 + la fila '0057' y CV otra vez;
+# después RACAT1 reaplica 0060 + la fila '0060', CAT otra vez (8 tipos) y recién ahí el contract completo
+# (los casos de conversión y el catálogo de 8 de contract_check necesitan 0057/0060 puestas: el contract
+# «tras reaplicar 0056» va al final, con las tres migraciones). Sin contract sobre el esquema revertido:
+# la Edge nueva lee calendar.type/defaults.
 # rollback_0057 y rollback_0056 abortan (guarda LIFO) con cualquier fila posterior en schema_migrations. 0059
-# (menús) no toca nada de calendario, así que su fila se aparta solo durante esta ida y vuelta (solo BD local)
+# (menús) no toca nada de calendario, así que su fila se aparta solo durante esta ida y vuelta (0060 → 0057 → 0056) (solo BD local)
 # y se vuelve a registrar al salir; su propia ida y vuelta va más abajo, junto a la de 0048.
 run "SQL aparta la fila '0059' (ida y vuelta 0057/0056)" sql-hide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
     "delete from supabase_migrations.schema_migrations where version = '0059'"
-run "SQL calendar_conversion_rollback_check" sql-rb0057 sql_expanded "$HERE/scripts/supabase/tests/calendar_conversion_rollback_check.sql"
-rb57_ok=1
-for i in 1 2 3 4; do grep -Eq "ok RCV$i([^0-9]|\$)" "$OUT/sql-rb0057.log" || rb57_ok=0; done
-expect_log "SQL calendar_conversion_rollback_check" sql-rb0057 'ok RCV1([^0-9]|$)' 'ok RCV2([^0-9]|$)' 'ok RCV3([^0-9]|$)' 'ok RCV4([^0-9]|$)'
-if [ "$rb57_ok" = 1 ]; then
-    run "SQL calendar_types_rollback_guard_check" sql-rbguard0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_rollback_guard_check.sql"
-    expect_log "SQL calendar_types_rollback_guard_check" sql-rbguard0056 'ok GCT1([^0-9]|$)' 'ok GCT2([^0-9]|$)' \
-        'rollback_0030: 0056 está aplicada' 'rollback_0027: 0056 está aplicada'
-    run "SQL calendar_types_rollback_check" sql-rb0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_rollback_check.sql"
-    rb56_ok=1
-    for i in 1 2 3 4 5; do grep -Eq "ok RCT$i([^0-9]|\$)" "$OUT/sql-rb0056.log" || rb56_ok=0; done
-    expect_log "SQL calendar_types_rollback_check" sql-rb0056 'ok RCT1([^0-9]|$)' 'ok RCT2([^0-9]|$)' 'ok RCT3([^0-9]|$)' 'ok RCT4([^0-9]|$)' 'ok RCT5([^0-9]|$)'
-    if [ "$rb56_ok" = 1 ]; then
-        run "SQL calendar_types_reapply_check" sql-ra0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_reapply_check.sql"
-        expect_log "SQL calendar_types_reapply_check" sql-ra0056 'ok RACT1([^0-9]|$)' 'ok RACT2([^0-9]|$)' 'ok CT14([^0-9]|$)'
-        sleep 1 # notify pgrst de 0056 antes de los checks
-        run "SQL calendar_types_check (tras reaplicar 0056)" sql-ra0056-ct sql "$HERE/scripts/supabase/tests/calendar_types_check.sql"
-        expect_log "SQL calendar_types_check (tras reaplicar 0056)" sql-ra0056-ct "${ct_pat[@]}"
-        run "SQL calendar_occurrences_check (tras reaplicar 0056)" sql-ra0056-oc sql "$HERE/scripts/supabase/tests/calendar_occurrences_check.sql"
-        expect_log "SQL calendar_occurrences_check (tras reaplicar 0056)" sql-ra0056-oc "${oc_pat[@]}"
-        run "SQL calendar_alarm_check (tras reaplicar 0056)" sql-ra0056-al sql "$HERE/scripts/supabase/tests/calendar_alarm_check.sql"
-        expect_log "SQL calendar_alarm_check (tras reaplicar 0056)" sql-ra0056-al "${al_pat[@]}"
-        run "SQL calendar_conversion_reapply_check" sql-ra0057 sql_expanded "$HERE/scripts/supabase/tests/calendar_conversion_reapply_check.sql"
-        expect_log "SQL calendar_conversion_reapply_check" sql-ra0057 'ok RACV1([^0-9]|$)'
-        run "SQL calendar_conversion_check (tras reaplicar 0057)" sql-ra0057-cv sql "$HERE/scripts/supabase/tests/calendar_conversion_check.sql"
-        expect_log "SQL calendar_conversion_check (tras reaplicar 0057)" sql-ra0057-cv "${cv_pat[@]}"
-        run "SQL limpieza de client_request huérfanas (tras reaplicar 0056)" sql-ra0056-crclean "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
-            "delete from client_request cr where cr.kind = 'task' and not exists (select 1 from task t where t.id = cr.resource_id)"
-        sleep 1 # notify pgrst de 0057 antes de contract_check
-        run "contract_check.py (tras reaplicar 0056 y 0057)" sql-ra0056-contract python3 "$CONTRACT_PY"
-        expect_log "contract_check.py (tras reaplicar 0056 y 0057)" sql-ra0056-contract "^${contract_full}/${contract_full} casos ok"
+run "SQL calendar_catalog_rollback_check" sql-rb0060 sql_expanded "$HERE/scripts/supabase/tests/calendar_catalog_rollback_check.sql"
+rb60_ok=1
+for i in 1 2 3 4 5; do grep -Eq "ok RCAT$i([^0-9]|\$)" "$OUT/sql-rb0060.log" || rb60_ok=0; done
+expect_log "SQL calendar_catalog_rollback_check" sql-rb0060 'ok RCAT1([^0-9]|$)' 'ok RCAT2([^0-9]|$)' 'ok RCAT3([^0-9]|$)' 'ok RCAT4([^0-9]|$)' 'ok RCAT5([^0-9]|$)'
+if [ "$rb60_ok" = 1 ]; then
+    run "SQL calendar_conversion_rollback_check" sql-rb0057 sql_expanded "$HERE/scripts/supabase/tests/calendar_conversion_rollback_check.sql"
+    rb57_ok=1
+    for i in 1 2 3 4; do grep -Eq "ok RCV$i([^0-9]|\$)" "$OUT/sql-rb0057.log" || rb57_ok=0; done
+    expect_log "SQL calendar_conversion_rollback_check" sql-rb0057 'ok RCV1([^0-9]|$)' 'ok RCV2([^0-9]|$)' 'ok RCV3([^0-9]|$)' 'ok RCV4([^0-9]|$)'
+    if [ "$rb57_ok" = 1 ]; then
+        run "SQL calendar_types_rollback_guard_check" sql-rbguard0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_rollback_guard_check.sql"
+        expect_log "SQL calendar_types_rollback_guard_check" sql-rbguard0056 'ok GCT1([^0-9]|$)' 'ok GCT2([^0-9]|$)' \
+            'rollback_0030: 0056 está aplicada' 'rollback_0027: 0056 está aplicada'
+        run "SQL calendar_types_rollback_check" sql-rb0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_rollback_check.sql"
+        rb56_ok=1
+        for i in 1 2 3 4 5; do grep -Eq "ok RCT$i([^0-9]|\$)" "$OUT/sql-rb0056.log" || rb56_ok=0; done
+        expect_log "SQL calendar_types_rollback_check" sql-rb0056 'ok RCT1([^0-9]|$)' 'ok RCT2([^0-9]|$)' 'ok RCT3([^0-9]|$)' 'ok RCT4([^0-9]|$)' 'ok RCT5([^0-9]|$)'
+        if [ "$rb56_ok" = 1 ]; then
+            run "SQL calendar_types_reapply_check" sql-ra0056 sql_expanded "$HERE/scripts/supabase/tests/calendar_types_reapply_check.sql"
+            expect_log "SQL calendar_types_reapply_check" sql-ra0056 'ok RACT1([^0-9]|$)' 'ok RACT2([^0-9]|$)' 'ok CT14([^0-9]|$)'
+            sleep 1 # notify pgrst de 0056 antes de los checks
+            run "SQL calendar_types_check (tras reaplicar 0056)" sql-ra0056-ct sql "$HERE/scripts/supabase/tests/calendar_types_check.sql"
+            expect_log "SQL calendar_types_check (tras reaplicar 0056)" sql-ra0056-ct "${ct_pat[@]}"
+            run "SQL calendar_occurrences_check (tras reaplicar 0056)" sql-ra0056-oc sql "$HERE/scripts/supabase/tests/calendar_occurrences_check.sql"
+            expect_log "SQL calendar_occurrences_check (tras reaplicar 0056)" sql-ra0056-oc "${oc_pat[@]}"
+            run "SQL calendar_alarm_check (tras reaplicar 0056)" sql-ra0056-al sql "$HERE/scripts/supabase/tests/calendar_alarm_check.sql"
+            expect_log "SQL calendar_alarm_check (tras reaplicar 0056)" sql-ra0056-al "${al_pat[@]}"
+            run "SQL calendar_conversion_reapply_check" sql-ra0057 sql_expanded "$HERE/scripts/supabase/tests/calendar_conversion_reapply_check.sql"
+            expect_log "SQL calendar_conversion_reapply_check" sql-ra0057 'ok RACV1([^0-9]|$)'
+            run "SQL calendar_conversion_check (tras reaplicar 0057)" sql-ra0057-cv sql "$HERE/scripts/supabase/tests/calendar_conversion_check.sql"
+            expect_log "SQL calendar_conversion_check (tras reaplicar 0057)" sql-ra0057-cv "${cv_pat[@]}"
+            # 0060 reaplicada (la más nueva, LIFO): reinserta la fila '0060' y vuelve a sembrar los 6
+            # tipos, el trigger y los cuerpos 0060; CAT corrobora el catálogo de 8 otra vez.
+            run "SQL calendar_catalog_reapply_check" sql-ra0060 sql_expanded "$HERE/scripts/supabase/tests/calendar_catalog_reapply_check.sql"
+            expect_log "SQL calendar_catalog_reapply_check" sql-ra0060 'ok RACAT1([^0-9]|$)'
+            sleep 1 # notify pgrst de 0060 antes de CAT y contract
+            run "SQL calendar_catalog_check (tras reaplicar 0060)" sql-ra0060-cat sql "$HERE/scripts/supabase/tests/calendar_catalog_check.sql"
+            expect_log "SQL calendar_catalog_check (tras reaplicar 0060)" sql-ra0060-cat "${cat_pat[@]}"
+            run "SQL limpieza de client_request huérfanas (tras reaplicar 0056)" sql-ra0056-crclean "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
+                "delete from client_request cr where cr.kind = 'task' and not exists (select 1 from task t where t.id = cr.resource_id)"
+            sleep 1 # notify pgrst de 0057/0060 antes de contract_check
+            run "contract_check.py (tras reaplicar 0056, 0057 y 0060)" sql-ra0056-contract python3 "$CONTRACT_PY"
+            expect_log "contract_check.py (tras reaplicar 0056, 0057 y 0060)" sql-ra0056-contract "^${contract_full}/${contract_full} casos ok"
+        else
+            FAILED+=("ida y vuelta 0056 (rollback_0056 no quedó en verde; no se reaplica 0056: la BD local queda a medias, repetir ci.sh)")
+        fi
     else
-        FAILED+=("ida y vuelta 0056 (rollback_0056 no quedó en verde; no se reaplica 0056: la BD local queda a medias, repetir ci.sh)")
+        FAILED+=("ida y vuelta 0057 (rollback_0057 no quedó en verde; no se toca 0056: la BD local queda a medias, repetir ci.sh)")
     fi
 else
-    FAILED+=("ida y vuelta 0057 (rollback_0057 no quedó en verde; no se toca 0056: la BD local queda a medias, repetir ci.sh)")
+    FAILED+=("ida y vuelta 0060 (rollback_0060 no quedó en verde; no se toca 0057/0056: la BD local queda a medias, repetir ci.sh)")
 fi
 run "SQL vuelve a registrar la fila '0059'" sql-unhide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
     "insert into supabase_migrations.schema_migrations (version, statements, name) values ('0059', null, 'menus_recetas_comunes_y_errores') on conflict (version) do nothing"

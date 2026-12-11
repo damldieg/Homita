@@ -121,6 +121,7 @@ app; el refresco queda para una fase posterior):
 | `migrations/0056_calendario_tipos.sql` | Change `calendario-tipos-base` (D-026): catálogo `calendar_type` (general, birthday), `calendar.type/defaults`, series (`recurrence` yearly/monthly, ocurrencias calculadas al leer en `get_events`), `all_day`, `notes`, `details`, aviso del evento y aviso efectivo (`alarm` + `alarm_source`), «sin aviso» (`event_user.alarm_off`), `share: 'home'` y calendario «Cumpleaños» en hogares nuevos. Ver «Tipos de calendario (0056)». Reversa: `scripts/supabase/rollback/rollback_0056.sql` (**pierde series, notas, details y avisos de evento**), antes que `rollback_0030`/`rollback_0027` (orden LIFO). Despliegue en `supabase/DEPLOY_0056.md` |
 | `migrations/0057_calendario_conversion.sql` | Change `calendario-tipos-conversion`: conversión de un calendario `general` a un tipo con serie (hoy `birthday`) con vista previa (`dry_run`), copia previa y reversa. Aditiva: tabla `calendar_type_conversion` (copia, RLS sin policies + revokes), helpers internos `fn_calendar_fold`/`fn_calendar_title_name` y RPC `convert_calendar_type`/`revert_calendar_type_conversion`; nada existente se toca. Ver «Conversión de tipo de calendario (0057)». Reversa: `scripts/supabase/rollback/rollback_0057.sql` (**pierde las copias**: las conversiones aplicadas dejan de poder revertirse; aborta si quedan sin revertir salvo force), **antes** que `rollback_0056` (orden LIFO; la guarda de `rollback_0056` aborta con `'0057'` registrada). Despliegue en `supabase/DEPLOY_0057.md` |
 | `migrations/0058_pantalla_seleccion_inicial.sql` | Change `dashboard-seleccion-inicial`: una pantalla recién vinculada ya no empieza vacía. `fn_display_seed_selection` (solo `service_role`) copia a la pantalla los calendarios y listas que quien la vinculó tiene con `dashboard` en ese hogar y puede editar (dueño o `can_edit`, la regla de 0054); `fn_display_link_complete` (cuerpo de 0055) la llama, y un backfill la aplica a las pantallas activas sin ninguna selección. Una selección hecha a mano no se toca. Reversa: `scripts/supabase/rollback/rollback_0058_pantalla_seleccion_inicial.sql` (la selección dada se conserva), **antes** que `rollback_0055` (LIFO). Despliegue en `supabase/DEPLOY_0058.md` |
+| `migrations/0060_calendario_catalogo.sql` | Change `calendario-tipos-catalogo` (fase 06 de tipos de calendario): siembra 6 tipos (`anniversary`, `health`, `school`, `vacation`, `bills`, `pet`; sorts 3..8) con defaults y `fields` (etiqueta `label` española por campo); `fn_validate_event_details` + `number`, `kind:"pet"` en `person` y salto del marcador `end_date`; `fn_render_event_title` con `{clave.name}`; fin obligatorio por tipo con el trigger `trg_event_end_required`. Sin tablas, columnas ni firmas nuevas. Ver «Catálogo de tipos de calendario (0060)». Reversa: `scripts/supabase/rollback/rollback_0060.sql` (borra **solo los 6 tipos sin calendarios**; si alguno está en uso no toca nada y avisa; restaura los cuerpos 0056 de las dos funciones), **antes** que `rollback_0057`/`rollback_0056` (orden LIFO). Despliegue en `supabase/DEPLOY_0060.md` |
 | `migrations/0045_menus_compra.sql` | Change `menus-compra` (fase 3 del planificador): `shopping_item`, `recipe_ingredient.optional`, `meal_plan.shopping_revision`, kinds nuevos de `client_request`, RPC de la compra y sincronización con el menú aceptado. Ver «Compra del menú (0045)». Reversa: `scripts/supabase/rollback/rollback_0045_menus_compra.sql` (**pierde la compra**), **antes** que `rollback_0044` (orden LIFO) |
 
 ## Edge Function `functions/api/`
@@ -546,6 +547,64 @@ Las dos rutas son aditivas (fuera de las 43 legacy).
   `calendar_conversion_rollback_check.sql` (RCV1-RCV4) y `calendar_conversion_reapply_check.sql`
   (RACV1), test Deno `functions/api/tests/calendar_convert_test.ts`, `contract_check.py`
   (`CASES_CONVERT`, +20) y `cross_tenant_check.py` (XC10-XC15).
+
+## Catálogo de tipos de calendario (0060)
+
+`migrations/0060_calendario_catalogo.sql` (change `calendario-tipos-catalogo`, fase 06 de tipos de
+calendario) siembra los 6 tipos restantes del informe: `calendar_type` pasa de 2 a 8 filas. Aditiva
+(D-008): sin rutas ni claves nuevas, sin tablas, columnas ni firmas; 0056/0057 intactas.
+
+- **Catálogo (orden por `sort`):** `general` (1) y `birthday` (2) de 0056; de 0060:
+  `anniversary` (3, Aniversarios, `heart`, `#E5527A`, yearly/all_day/alarm 1440, «Aniversario: {what}»),
+  `health` (4, Salud, `cross.case`, `#2E9E8F`, sin repetición/con hora/alarm 60, «{specialty} · {patient.name}»),
+  `school` (5, Colegio, `graduationcap`, `#4C7BD9`, sin repetición/all_day/alarm 780, sin plantilla),
+  `vacation` (6, Vacaciones y viajes, `airplane`, `#F2994A`, sin repetición/all_day/alarm 10080, «{destination}»),
+  `bills` (7, Pagos y vencimientos, `creditcard`, `#8E6BD1`, yearly/all_day/alarm 10080, «Vence: {what}»)
+  y `pet` (8, Mascota, `pawprint`, `#A9743F`, yearly/all_day/alarm 1440, «{what} · {pet.name}»).
+  Cada `fields` lleva `label` española por campo (iOS la pinta y cae a la clave); tabla completa en
+  `docs/calendario-tipos/catalogo.md` y aserción exacta en `calendar_catalog_check.sql` (CAT1).
+  El aviso sigue siendo **único** (D-026): alarm en minutos; `all_day` = minutos antes de la hora
+  ancla (9:00): 1440 = día antes a las 9:00, 780 (Colegio) = día antes a las 20:00, 10080 = 7 días
+  antes; con hora (Salud) = minutos antes del evento. Pagos: default `yearly`, el usuario cambia a
+  mensual por evento (solo `monthly`/`yearly` existen, D1).
+- **Validación (`fn_validate_event_details`, misma firma):** cuerpo 0056 + tipo de campo `number`
+  (número ≥ 0 y ≤ 1e9 → si no, `Invalid details`), `"kind":"pet"` en `person` (persona del mismo
+  hogar con `home_member.kind='pet'` → si no, `Invalid person`) y salto del marcador `end_date`
+  (nunca se valida ni se exige como clave de `details`).
+- **Título (`fn_render_event_title`, misma firma, `stable security definer`):** placeholder nuevo
+  `{clave.name}`: si `details->clave` es un número, lo sustituye por el `name` de esa persona ('' si
+  no existe). Clave ≠ `name` para no chocar con el `{name}` de birthday. Sin EXECUTE para
+  `public`/`anon`/`authenticated`.
+- **Fin obligatorio por tipo:** un `fields` puede llevar el marcador
+  `{"key":"end_date","type":"end_date","end_required":true|false}` (**sin `required`**: no es un
+  detail obligatorio y los lectores de `required` —`camposRequeridos` de Kito/TS, iOS— no lo ven).
+  Lo hace cumplir el trigger `trg_event_end_required` (BEFORE INSERT OR UPDATE OF
+  `end_date, calendar_id` en `event`): si el tipo lo exige y `end_date` es null →
+  `'<Tipo> end_date is required'` (P0001; `Vacation end_date is required`). Así no se redefinen
+  `create_event`/`update_event` y el rollback de esta parte es un `drop trigger`. Colegio lo trae
+  con `end_required:false` (fin opcional para periodos); General no se ve afectado (sin marcador).
+- **Kito/MCP:** listan y crean calendarios de los 6 tipos desde el catálogo (sin `'birthday'` fijo);
+  crear eventos de tipos nuevos desde Kito queda **fuera de alcance** (`eventos.ts` sin mapeo: si
+  faltan obligatorios responde `falta(...)` con los campos reales). Documentado en
+  `functions/mcp/README.md` y la guía de ayuda.
+- **Aplicar (nada en producción desde el build):** local/CI con `supabase db reset` (orden
+  0056 → 0057 → 0060); en prod el merge a `master` la aplica automáticamente (D-022) y después se
+  despliegan Kito/MCP (la Edge `api` no cambia). Orden de despliegue: BD → Edge → iOS; rollback
+  inverso (iOS/Edge toleran tipos ausentes y `number`/`end_date` desconocidos).
+- **Rollback:** `scripts/supabase/rollback/rollback_0060.sql` (idempotente, `notify pgrst`), comando:
+  `psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -f scripts/supabase/rollback/rollback_0060.sql`. Borra
+  **solo los 6 tipos sin calendarios**; si alguno sigue en uso, NO toca nada (la lógica de 0060 sigue
+  haciendo falta) y avisa con NOTICE. Solo si no queda ninguno de los 6: `drop trigger` +
+  `drop function fn_event_end_required` y cuerpos 0056 literales de las dos funciones (md5 = 0056).
+  Guarda LIFO: se aplica **antes** que `rollback_0057`/`rollback_0056`; la fila `'0060'` de
+  `schema_migrations` no se borra. Guía completa: `supabase/DEPLOY_0060.md`.
+- **Pruebas:** `scripts/supabase/tests/calendar_catalog_check.sql` (CAT1..CAT6: filas/defaults/
+  obligatorios por tipo, number, pet kind, end_date, título con nombre, General sin efecto),
+  ida y vuelta en `calendar_catalog_rollback_check.sql` (RCAT1..RCAT5, con/sin calendarios, md5 de
+  las 2 funciones, idempotencia) y `calendar_catalog_reapply_check.sql` (RACAT1), enganchadas en
+  `ci.sh` según la tabla de estados (CAT tras las migraciones; rollback_0060 antes del de
+  0057/0056; CAT y contract de nuevo tras reaplicar). `contract_check.py` espera los 8 códigos en
+  `GET /calendar/type` (`641/641`, sin casos nuevos).
 
 ## Orden de listas (0040)
 

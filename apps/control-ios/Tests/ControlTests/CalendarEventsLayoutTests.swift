@@ -160,4 +160,26 @@ final class CalendarEventsLayoutTests: XCTestCase {
                                     can_edit: nil, type: nil, defaults: nil)
         XCTAssertNil(CalendarWeekLayout.typeIconName(for: general, types: [birthdayType]), "sin tipo no hay icono")
     }
+
+    /// T8 (0060): los 8 iconos del catálogo pasan la lista blanca; uno desconocido cae a `calendar`.
+    func testTypeIconNameWhitelistForCatalog() {
+        let icons: [String: String] = [
+            "general": "calendar", "birthday": "gift", "anniversary": "heart", "health": "cross.case",
+            "school": "graduationcap", "vacation": "airplane", "bills": "creditcard", "pet": "pawprint"
+        ]
+        let types = icons.map { CalendarTypeEntry(code: $0.key, name: $0.key, icon: $0.value,
+                                                  color: "#6923E2", defaults: nil, fields: nil, sort: 1) }
+        func calendar(code: String) -> CalendarEntry {
+            CalendarEntry(id: 1, name: code, color: "#6923E2", token: nil, created_at: nil,
+                          updated_at: nil, widget: nil, dashboard: nil, upcoming_event_count: nil,
+                          can_edit: nil, type: code, defaults: nil)
+        }
+        for (code, icon) in icons {
+            XCTAssertEqual(CalendarWeekLayout.typeIconName(for: calendar(code: code), types: types), icon, code)
+        }
+        // icono fuera de catálogo → fallback calendar
+        let weird = [CalendarTypeEntry(code: "custom", name: "Custom", icon: "star.burst",
+                                       color: "#6923E2", defaults: nil, fields: nil, sort: 1)]
+        XCTAssertEqual(CalendarWeekLayout.typeIconName(for: calendar(code: "custom"), types: weird), "calendar")
+    }
 }

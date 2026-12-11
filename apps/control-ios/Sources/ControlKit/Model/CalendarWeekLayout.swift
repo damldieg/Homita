@@ -138,14 +138,25 @@ public enum CalendarWeekLayout {
         return "Cumple \(years)"
     }
 
-    /// Nombre del SF Symbol del tipo de un calendario (A10): el `icon` del `calendar_type`
-    /// (`calendar`, `gift`, …); un valor desconocido cae a `calendar`. `nil` si el calendario no
-    /// tiene tipo o el catálogo no lo trae: la fila no muestra icono.
+    /// Nombre del SF Symbol del tipo de un calendario (A10, 0060): el `icon` del `calendar_type`
+    /// con lista blanca de los 8 tipos del catálogo (`calendar`, `gift`, `heart`, `cross.case`,
+    /// `graduationcap`, `airplane`, `creditcard`, `pawprint`); un valor desconocido cae a
+    /// `calendar`. `nil` si el calendario no tiene tipo o el catálogo no lo trae: la fila no
+    /// muestra icono.
+    private static let knownTypeIcons: Set<String> = [
+        "calendar", "gift", "heart", "cross.case", "graduationcap", "airplane", "creditcard", "pawprint"
+    ]
+
     public static func typeIconName(for calendar: CalendarEntry?, types: [CalendarTypeEntry]) -> String? {
         guard let code = calendar?.type else { return nil }
-        let icon = types.first(where: { $0.code == code })?.icon
-        guard let icon else { return nil }
-        return ["calendar", "gift"].contains(icon) ? icon : "calendar"
+        guard let icon = types.first(where: { $0.code == code })?.icon else { return nil }
+        return cardIconName(icon)
+    }
+
+    /// Nombre del SF Symbol para el `icon` de una entrada del catálogo (T11, 0060): misma lista
+    /// blanca; un valor desconocido cae a `calendar`.
+    public static func cardIconName(_ icon: String) -> String {
+        knownTypeIcons.contains(icon) ? icon : "calendar"
     }
 
     // MARK: - Auxiliares
