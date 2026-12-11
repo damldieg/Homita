@@ -76,6 +76,20 @@ public struct MealHomeSettings: Codable, Equatable, Sendable {
 
 /// Lista cerrada de países del perfil de hogar (misma que `fn_meal_countries_valid`, 0046), con nombre en
 /// español y bandera. Si el servidor devuelve un código que no está aquí, se muestra el código tal cual.
+/// Presupuesto semanal (€) del perfil: texto del campo ↔ número (acepta coma decimal; 0…999999,99; 2 decimales).
+public enum MealBudget {
+    public static func parse(_ text: String) -> Double? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !clean.isEmpty, let v = Double(clean), v.isFinite, v >= 0, v <= 999_999.99 else { return nil }
+        return (v * 100).rounded() / 100
+    }
+
+    public static func format(_ value: Double?) -> String {
+        guard let value else { return "" }
+        return String(format: "%g", value)
+    }
+}
+
 public enum MealCountries {
     public static let codes: [String] = [
         "ES", "AR", "MX", "CO", "CL", "PE", "UY", "VE", "EC", "BO", "PY", "CR", "PA", "DO", "GT", "HN", "SV", "NI",

@@ -49,6 +49,25 @@ public struct RecipeDraft: Equatable, Sendable {
             && (minutes.map { (0...1440).contains($0) } ?? true)
     }
 
+    /// Por qué no se puede guardar (nil si es válido), para decirlo junto al botón en vez de desactivarlo sin más.
+    public var invalidReason: String? {
+        if trimmedName.isEmpty { return "Ponle un nombre a la receta." }
+        if !(1...100).contains(servings) { return "Las raciones van de 1 a 100." }
+        if let minutes, !(0...1440).contains(minutes) { return "El tiempo va de 0 a 1440 minutos." }
+        if let index = ingredients.firstIndex(where: { !$0.isValid }) {
+            let ing = ingredients[index]
+            let name = ing.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let which = name.isEmpty ? "El ingrediente \(index + 1)" : "«\(name)»"
+            if ing.foodId == nil && name.isEmpty { return "\(which) no tiene nombre: escríbelo o bórralo." }
+            if let unit = ing.unit, !RecipeUnit.all.contains(unit) { return "\(which) tiene una unidad no válida («\(unit)»): elige otra." }
+            return "\(which) tiene una cantidad no válida."
+        }
+        return nil
+    }
+
+    /// Índices de los ingredientes que impiden guardar (se marcan en el editor).
+    public var invalidIngredientIndices: [Int] { ingredients.indices.filter { !ingredients[$0].isValid } }
+
     /// Cuerpo de la petición: pasos vacíos → `nil` (sin pasos) y los textos recortados.
     public func input() -> RecipeInput {
         let cleanSteps = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }

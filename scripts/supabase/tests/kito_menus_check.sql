@@ -314,14 +314,16 @@ end $$;
 -- ── MK6: grants ──
 do $$
 begin
+    -- 0059 añade p_edit_accepted (7 argumentos); sin 0059 (ida y vuelta de 0048) la firma es la de 0048 (6).
     if exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
-               and ((proname = 'upsert_meal_plan_items' and pronargs <> 6)
-                 or (proname = 'create_recipe' and pronargs <> 8))) then
+               and ((proname = 'upsert_meal_plan_items' and pronargs not in (6, 7))
+                 or (proname = 'create_recipe' and pronargs <> 8)))
+       or (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'upsert_meal_plan_items') <> 1 then
         raise exception 'kito_menus MK6: quedan firmas antiguas';
     end if;
-    if has_function_privilege('anon', 'upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text)', 'execute')
+    if has_function_privilege('anon', (select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'upsert_meal_plan_items'), 'execute')
        or has_function_privilege('anon', 'create_recipe(text, integer, integer, jsonb, jsonb, jsonb, uuid, text)', 'execute')
-       or not has_function_privilege('authenticated', 'upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text)', 'execute')
+       or not has_function_privilege('authenticated', (select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'upsert_meal_plan_items'), 'execute')
        or not has_function_privilege('authenticated', 'create_recipe(text, integer, integer, jsonb, jsonb, jsonb, uuid, text)', 'execute') then
         raise exception 'kito_menus MK6: grants incorrectos';
     end if;

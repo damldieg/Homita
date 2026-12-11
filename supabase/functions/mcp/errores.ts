@@ -9,7 +9,7 @@ export class ErrorApi extends Error {
 
 /** Una escritura del api falló (estado HTTP y, si lo hay, el mensaje breve del api, p. ej. «Invalid recipe»). */
 export class ErrorEscritura extends Error {
-    constructor(readonly status: number, readonly detalle?: string) {
+    constructor(readonly status: number, readonly detalle?: string, readonly codigo?: string) {
         super(`api ${status}`);
     }
 }
@@ -29,14 +29,15 @@ export const textoDeEstado = (status: number): string => {
 };
 
 /** Texto para el modelo de una escritura fallida, sin detalles internos. */
-export const textoDeEscritura = (status: number, detalle?: string): string => {
+export const textoDeEscritura = (status: number, detalle?: string, motivo?: string): string => {
     if (status === 401) return textoDeEstado(401);
     if (status === 403) return "No tienes permiso para hacer eso en este hogar.";
     if (status === 404 || (status === 500 && detalle === "Not Found")) return "Eso ya no existe o no tienes acceso.";
     if (status === 409) return "Ha cambiado desde que lo leíste. Vuelve a leerlo y repite el cambio con la revisión nueva.";
     if (status === 400) {
-        const motivo = typeof detalle === "string" && detalle.trim() !== "" ? detalle.trim().slice(0, 160) : "datos no válidos";
-        return `No se ha podido guardar: ${motivo}.`;
+        if (motivo !== undefined) return `No se ha podido guardar: ${motivo}.`;
+        const texto = typeof detalle === "string" && detalle.trim() !== "" ? detalle.trim().slice(0, 160) : "datos no válidos";
+        return `No se ha podido guardar: ${texto}.`;
     }
     return "No he podido guardarlo ahora mismo.";
 };

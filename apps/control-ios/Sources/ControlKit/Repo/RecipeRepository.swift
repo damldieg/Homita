@@ -40,6 +40,13 @@ public struct RecipeRepository {
             as: Recipe.self)
     }
 
+    /// `POST recipe/copy {id}` (201, 0059): una receta precargada → su copia en el hogar (la reutiliza si ya existe);
+    /// una del hogar → un duplicado «(copia)». Devuelve la receta copiada, editable.
+    public func copy(id: Int64) async throws -> Recipe {
+        try await client.send(
+            APIRequest(method: .post, path: "recipe/copy", body: try client.encode(RecipeCopyBody(id: id))), as: Recipe.self)
+    }
+
     /// `DELETE recipe/delete?id=`
     public func delete(id: Int64) async throws {
         _ = try await client.send(
@@ -94,4 +101,8 @@ struct DynamicKey: CodingKey {
     init(_ value: String) { stringValue = value }
     init?(stringValue: String) { self.stringValue = stringValue }
     init?(intValue: Int) { nil }
+}
+
+struct RecipeCopyBody: Encodable {
+    let id: Int64
 }

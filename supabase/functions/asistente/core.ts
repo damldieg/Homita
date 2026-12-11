@@ -18,6 +18,8 @@ export interface RespuestaApi {
     status: number;
     data: unknown;
     error?: string;
+    /** Código del caso de 'Invalid meal plan' (0059), p. ej. `recipe_not_found:2`. */
+    detalle?: string;
 }
 
 /** Escritura (o lectura de detalle) del `api` con el JWT del usuario; ver `skills/organizar/api.ts`. */

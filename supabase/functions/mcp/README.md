@@ -3,7 +3,8 @@
 Servidor MCP remoto (Streamable HTTP sin estado) para que Claude consulte los hogares, menús, compra, tareas, eventos,
 rutinas, calendarios y personas de Homita (fase 1, solo lectura) y **escriba el menú semanal, las recetas, los
 alimentos, la compra y las preferencias** (fase 2: 8 herramientas de escritura) y **organizar listas, tareas, eventos,
-rutinas y calendarios** (fase 3: 17 herramientas). Total: 37 herramientas. El paso a producción (Pages, secretos, deploy,
+rutinas y calendarios** (fase 3: 17 herramientas), más `leer_receta`, `editar_menu`, `editar_receta`, `borrar_receta` y
+`fijar_presupuesto` (change mcp-recetas-presupuesto). Total: 42 herramientas. El paso a producción (Pages, secretos, deploy,
 Auth) está preparado y documentado en [docs/mcp/DESPLIEGUE.md](../../../docs/mcp/DESPLIEGUE.md) (fase 4); **no está aplicado**.
 
 ## Arquitectura
@@ -75,10 +76,14 @@ Todas aceptan `hogar` y `timezone`, devuelven JSON compacto en español y marcan
 
 | Herramienta | Qué hace |
 |---|---|
-| `guardar_receta` | Receta nueva con pasos e **ingredientes obligatorios** (`alimento_id` o `texto` que coincida exacto con el catálogo; si no, error que pide `crear_alimento`). Idempotente. |
+| `guardar_receta` | Receta nueva con pasos e **ingredientes obligatorios** (`alimento_id` o `texto` que coincida exacto con el catálogo; si no, error que pide `crear_alimento`, o `crear_alimentos_faltantes: true` con los `alergenos` de cada alimento nuevo, que se crean solos). Idempotente. |
 | `crear_alimento` | Alta en el catálogo del hogar; si ya existe uno con ese nombre lo reutiliza (`creado: false`). |
 | `guardar_borrador` | Borrador (origen Kito) de un rango de casillas, un plan por semana. Solo casillas libres. |
 | `cambiar_casillas` | Cambia casillas libres o `rejected` de un plan (`plan_id` + `expected_revision`). |
+| `editar_menu` | Reemplaza o vacía casillas ocupadas (nunca `locked`). Un plan aceptado solo con `menu_aceptado: true` (la persona lo ha pedido expresamente): envía `edit_accepted`, el plan vuelve a borrador y la Compra se sincroniza. |
+| `editar_receta` | Cambia campos de una receta (pasos e ingredientes reemplazan la lista). Una precargada se copia antes al hogar (`POST recipe/copy`) y se edita la copia. |
+| `borrar_receta` | Borra una receta del hogar (`destructiveHint: true`, primero sin `confirmado`). Las precargadas no se borran. |
+| `fijar_presupuesto` | Presupuesto semanal (€) del perfil de comidas: solo envía `budget_weekly` a `PATCH meal/profile`. |
 | `aceptar_menu` | Acepta el menú (`destructiveHint: true`). Exige `plan_id`, `expected_revision` y `fecha` (un día de la semana del plan). |
 | `apuntar_compra` | Hasta 20 artículos. Éxito parcial (`apuntados`, `fallos`). |
 | `marcar_comprado` | `checked`, `pending` (desmarcar) o `skipped` (ya lo tengo), hasta 50 ids. Idempotente. |

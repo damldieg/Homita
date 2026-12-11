@@ -82,7 +82,7 @@ import {
 } from "./usecases/shopping.ts";
 import {
     handleFoodCreate, handleFoodDelete, handleFoodSearch, handleFoodUpdate, handleRecipeCreate,
-    handleRecipeDelete, handleRecipeDetail, handleRecipeIndex, handleRecipeUpdate,
+    handleRecipeCopy, handleRecipeDelete, handleRecipeDetail, handleRecipeIndex, handleRecipeUpdate,
 } from "./usecases/recipes.ts";
 
 type Handler = (req: Request, token: string, uid: string) => Promise<Response> | Response;
@@ -188,6 +188,7 @@ const ROUTES: Record<string, { auth: boolean; home?: boolean; homeContext?: bool
     "POST /recipe/create": { auth: true, home: true, handler: (req, t) => handleRecipeCreate(req, t) },
     "PATCH /recipe/update": { auth: true, home: true, handler: (req, t) => handleRecipeUpdate(req, t) },
     "DELETE /recipe/delete": { auth: true, home: true, handler: (req, t) => handleRecipeDelete(req, t) },
+    "POST /recipe/copy": { auth: true, home: true, handler: (req, t) => handleRecipeCopy(req, t) },
     "GET /food": { auth: true, home: true, handler: (req, t) => handleFoodSearch(req, t) },
     "POST /food/create": { auth: true, home: true, handler: (req, t) => handleFoodCreate(req, t) },
     "PATCH /food/update": { auth: true, home: true, handler: (req, t) => handleFoodUpdate(req, t) },

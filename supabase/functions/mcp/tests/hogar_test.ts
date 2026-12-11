@@ -55,13 +55,13 @@ Deno.test("hogar explícito con ceros a la izquierda se normaliza", async () => 
     assertEquals(m.llamadas[0].hogar, "8");
 });
 
-Deno.test("hogar ajeno en las 11 herramientas con `hogar`: error claro y ningún caso de uso", async () => {
+Deno.test("hogar ajeno en las 12 herramientas con `hogar`: error claro y ningún caso de uso", async () => {
     const con = NOMBRES_LECTURA.filter((n) => n !== "ver_hogares");
-    assertEquals(con.length, 11);
+    assertEquals(con.length, 12);
     for (const nombre of con) {
         const m = crearMundo();
         m.miembroDe.delete("8");
-        const { resultado } = await llamarTool(m, nombre, { hogar: "8" });
+        const { resultado } = await llamarTool(m, nombre, { hogar: "8", ...(nombre === "leer_receta" ? { receta_id: 1 } : {}) });
         assertEquals(resultado?.isError, true, nombre);
         assertStringIncludes(texto(resultado), "No tienes acceso a ese hogar");
         assertEquals(m.comprobaciones, ["8"], nombre);

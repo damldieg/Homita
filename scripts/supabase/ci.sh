@@ -36,6 +36,8 @@
 #      reaplicación (RACT1-RACT2, CT14), CT/OC/AL otra vez y contract_check completo.
 #   5c. Ida y vuelta 0048 → rollback_0048_menus_kito → [rollbacks de 0047, 0046, 0045 y 0044] → 0048 (kito-menus): RK1-RK3 y, tras
 #      reaplicar, RK4 y kito_menus_check MK1-MK7 otra vez (MK1-MK7 también corre en el paso 5). La más exterior de menús (LIFO).
+#   5-0059. recetas_comunes_check MX1-MX6 tras la semilla de recetas; rollback_0059 (RRX1-RRX2) antes de la ida y vuelta
+#      de 0048 y reaplicación de 0059 + MX1-MX6 al final.
 #   5-0047. recetas_seed.py --check, seed de recetas precargadas (dos cargas, la segunda INSERT 0 0), recetas_precargadas_check
 #      RP1-RP5 (0047) e ida y vuelta 0047 → rollback_0047 → 0047 + seed (RR1-RR3, RA5; la más externa, orden LIFO).
 #   5a. Ida y vuelta 0044 → rollback_0044_menus_semana → 0044 + semilla (menus-semana): RM4-RM6, RA3-RA4 y
@@ -200,7 +202,7 @@ run "deno test asistente" deno-test-asistente env NO_COLOR=1 deno test --no-prom
 expect_log "deno test asistente" deno-test-asistente '^ok \| [0-9]+ passed \| 0 failed'
 
 # Edge Function mcp (MCP de Claude, fases 1-2: lectura y escritura del menú) y el módulo compartido _shared/homita (lo usan Kito y el MCP):
-# deno check del cableado y tests con casos de uso y Auth falsos (verificador solo-OAuth, hogar, 37 herramientas, escritura con lista blanca propia,
+# deno check del cableado y tests con casos de uso y Auth falsos (verificador solo-OAuth, hogar, 42 herramientas, escritura con lista blanca propia,
 # protocolo real con createMcpHandler). --allow-env: importan los casos de uso de `api`, que leen el entorno al cargar.
 # El flujo con tokens OAuth reales va en cross_tenant_check.py (bloque MCP). La página de consentimiento
 # (web/oauth/consent) y su workflow de Pages se comprueban de forma estática.
@@ -391,6 +393,12 @@ run "SQL recetas_precargadas_check" sql-recetas sql "$HERE/scripts/supabase/test
 rp_pat=(); for i in $(seq 1 5); do rp_pat+=("ok RP$i([^0-9a-z]|\$)"); done
 expect_log "SQL recetas_precargadas_check" sql-recetas "${rp_pat[@]}"
 
+# 0059 (mcp-recetas-presupuesto): receta común en el menú (copia al hogar), copy_recipe, detalle de cada 'Invalid meal plan'
+# y p_edit_accepted. Va tras la semilla de recetas: deja 0 filas scratch y no altera las comunes.
+mx_pat=(); for i in $(seq 1 6); do mx_pat+=("ok MX$i([^0-9a-z]|\$)"); done
+run "SQL recetas_comunes_check" sql-recetas-comunes sql "$HERE/scripts/supabase/tests/recetas_comunes_check.sql"
+expect_log "SQL recetas_comunes_check" sql-recetas-comunes "${mx_pat[@]}"
+
 run "SQL client_request_check" sql-client-request sql "$HERE/scripts/supabase/tests/client_request_check.sql"
 c_pat=(); for i in $(seq 1 9); do c_pat+=("ok C$i([^0-9a-z]|\$)"); done
 expect_log "SQL client_request_check" sql-client-request "${c_pat[@]}"
@@ -542,6 +550,11 @@ expect_log "cross_tenant_check.py" cross-tenant "^${expected}/${expected} casos 
 # (los casos de conversión de contract_check necesitan 0057 puesta: el contract «tras reaplicar 0056» se
 # mueve tras la reaplicación de 0057). Sin contract sobre el esquema revertido: la Edge nueva lee
 # calendar.type/defaults.
+# rollback_0057 y rollback_0056 abortan (guarda LIFO) con cualquier fila posterior en schema_migrations. 0059
+# (menús) no toca nada de calendario, así que su fila se aparta solo durante esta ida y vuelta (solo BD local)
+# y se vuelve a registrar al salir; su propia ida y vuelta va más abajo, junto a la de 0048.
+run "SQL aparta la fila '0059' (ida y vuelta 0057/0056)" sql-hide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
+    "delete from supabase_migrations.schema_migrations where version = '0059'"
 run "SQL calendar_conversion_rollback_check" sql-rb0057 sql_expanded "$HERE/scripts/supabase/tests/calendar_conversion_rollback_check.sql"
 rb57_ok=1
 for i in 1 2 3 4; do grep -Eq "ok RCV$i([^0-9]|\$)" "$OUT/sql-rb0057.log" || rb57_ok=0; done
@@ -579,6 +592,8 @@ if [ "$rb57_ok" = 1 ]; then
 else
     FAILED+=("ida y vuelta 0057 (rollback_0057 no quedó en verde; no se toca 0056: la BD local queda a medias, repetir ci.sh)")
 fi
+run "SQL vuelve a registrar la fila '0059'" sql-unhide0059 "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -c \
+    "insert into supabase_migrations.schema_migrations (version, statements, name) values ('0059', null, 'menus_recetas_comunes_y_errores') on conflict (version) do nothing"
 
 # 0055 (compra de pantalla) depende de 0050: se revierte antes que su rollback y se reaplica tras su reaplicación final.
 run "SQL 0055 rollback (LIFO antes de 0050)" sql-rb0055-b sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
@@ -803,6 +818,12 @@ else
     FAILED+=("ida y vuelta 0041 (rollback_0041 no quedó en verde; repetir ci.sh)")
 fi
 
+# 0059 (mcp-recetas-presupuesto) redefine upsert_meal_plan_items sobre 0048: se revierte ANTES de la ida y vuelta de 0048
+# (LIFO) y se reaplica al final, tras reaplicar 0048.
+run "SQL rollback_0059" sql-rb0059 sql "$HERE/scripts/supabase/rollback/rollback_0059.sql"
+run "SQL recetas_comunes_rollback_check" sql-rb0059-chk sql "$HERE/scripts/supabase/tests/recetas_comunes_rollback_check.sql"
+expect_log "SQL recetas_comunes_rollback_check" sql-rb0059-chk 'ok RRX1([^0-9]|$)' 'ok RRX2([^0-9]|$)'
+
 # Ida y vuelta 0048 → rollback_0048_menus_kito.sql → 0048 (kito-menus), la más exterior de las de menús (orden LIFO:
 # 0048 redefine upsert_meal_plan_items sobre el cuerpo de 0045 y toca meal_plan y recipe, así que se revierte ANTES que
 # 0045 y 0044 y se reaplica DESPUÉS de ellas). El rollback quita origin, state y las firmas nuevas. Si no queda en
@@ -942,6 +963,12 @@ if [ "$RB0048_OK" = 1 ]; then
     run "SQL kito_menus_check (tras reaplicar 0048)" sql-ra0048-mk sql "$HERE/scripts/supabase/tests/kito_menus_check.sql"
     expect_log "SQL kito_menus_check (tras reaplicar 0048)" sql-ra0048-mk "${mk_pat[@]}"
 fi
+
+# Reaplicación de 0059 (cierra su ida y vuelta, después de 0048).
+run "SQL 0059 reaplicada" sql-ra0059 sql "$HERE/supabase/migrations/0059_menus_recetas_comunes_y_errores.sql"
+sleep 1 # notify pgrst: PostgREST recarga el esquema
+run "SQL recetas_comunes_check (tras reaplicar 0059)" sql-ra0059-mx sql "$HERE/scripts/supabase/tests/recetas_comunes_check.sql"
+expect_log "SQL recetas_comunes_check (tras reaplicar 0059)" sql-ra0059-mx "${mx_pat[@]}"
 
 # Reaplicación de 0050 (la más nueva) tras todas las ida y vueltas de migraciones anteriores.
 run "SQL 0050 reaplicada (final)" sql-ra0050 sql "$HERE/supabase/migrations/0050_marcar_hecho.sql"

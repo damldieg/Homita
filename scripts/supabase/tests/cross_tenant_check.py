@@ -528,8 +528,8 @@ if xt_on("MCP"):
     check("MCP con un token OAuth manipulado → 401",
           mcp_rpc(f"{head}.{payload}.{sig[:-4]}{'AAAA' if sig[-4:] != 'AAAA' else 'BBBB'}", "tools/list")[0] == 401)
     st, rpc = mcp_rpc(a_oauth, "tools/list")
-    check("MCP: el token OAuth de A lista las 37 herramientas (12 de lectura, 8 de menús y 17 de organizar)",
-          st == 200 and len(rpc["result"]["tools"]) == 37, f"status={st}")
+    check("MCP: el token OAuth de A lista las 42 herramientas (13 de lectura, 12 de menús y 17 de organizar)",
+          st == 200 and len(rpc["result"]["tools"]) == 42, f"status={st}")
     _, err, txt = mcp_call(a_oauth, "ver_hogares")
     check("MCP A ver_hogares: solo su hogar", not err and f'"id":"{home_a}"' in txt and f'"id":"{home_b}"' not in txt, txt[:200])
     _, err, txt = mcp_call(b_oauth, "ver_hogares")
