@@ -304,6 +304,16 @@ run "SQL kito_menus_check" sql-kito-menus sql "$HERE/scripts/supabase/tests/kito
 mk_pat=(); for i in $(seq 1 7); do mk_pat+=("ok MK$i([^0-9a-z]|\$)"); done
 expect_log "SQL kito_menus_check" sql-kito-menus "${mk_pat[@]}"
 
+# 0058 (dashboard-seleccion-inicial): la pantalla recién vinculada copia el dashboard editable de quien la vincula
+# (PS1-PS5). Es la más nueva de pantallas: su rollback va antes del de 0055 (LIFO, ambos redefinen
+# fn_display_link_complete) y se reaplica al final, tras la reaplicación final de 0055.
+run "SQL pantalla_seleccion_check" sql-pantalla-seleccion sql "$HERE/scripts/supabase/tests/pantalla_seleccion_check.sql"
+expect_log "SQL pantalla_seleccion_check" sql-pantalla-seleccion 'ok PS1([^0-9]|$)' 'ok PS2([^0-9]|$)' 'ok PS3([^0-9]|$)' 'ok PS4([^0-9]|$)' 'ok PS5([^0-9]|$)' 'ok PS-clean'
+run "SQL 0058 rollback (LIFO antes de 0055)" sql-rb0058 sql "$HERE/scripts/supabase/rollback/rollback_0058_pantalla_seleccion_inicial.sql"
+# Sin la fila '0058' (solo BD local): si no, la guarda LIFO de rollback_0057 («hay migraciones posteriores») aborta.
+run "SQL pantalla_seleccion_rollback_check" sql-rb0058-check sql "$HERE/scripts/supabase/tests/pantalla_seleccion_rollback_check.sql"
+expect_log "SQL pantalla_seleccion_rollback_check" sql-rb0058-check 'ok RPS1([^0-9]|$)' 'ok RPS2([^0-9]|$)'
+
 # 0055 (dashboard-menu-compra, fase B): la pantalla marca la compra (menu.shopping.check). Es la más nueva: su rollback
 # va antes del de 0053 (LIFO). Los checks de la compra de pantalla corren con 0055 aplicada.
 run "SQL 0055 rollback (LIFO antes de 0053)" sql-rb0055 sql "$HERE/scripts/supabase/rollback/rollback_0055_compra_pantalla.sql"
@@ -937,6 +947,11 @@ fi
 run "SQL 0050 reaplicada (final)" sql-ra0050 sql "$HERE/supabase/migrations/0050_marcar_hecho.sql"
 run "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check sql "$HERE/scripts/supabase/tests/marcar_hecho_check.sql"
 run "SQL 0055 reaplicada (final, tras 0050)" sql-ra0055-final sql "$HERE/supabase/migrations/0055_compra_pantalla.sql"
+run "SQL 0058 reaplicada (final, tras 0055)" sql-ra0058-final sql "$HERE/supabase/migrations/0058_pantalla_seleccion_inicial.sql"
+run "SQL pantalla_seleccion_reapply_check" sql-ra0058-reapply sql "$HERE/scripts/supabase/tests/pantalla_seleccion_reapply_check.sql"
+expect_log "SQL pantalla_seleccion_reapply_check" sql-ra0058-reapply 'ok RAPS1([^0-9]|$)'
+run "SQL pantalla_seleccion_check (tras reaplicar 0058)" sql-ra0058-check sql "$HERE/scripts/supabase/tests/pantalla_seleccion_check.sql"
+expect_log "SQL pantalla_seleccion_check (tras reaplicar 0058)" sql-ra0058-check 'ok PS-clean'
 expect_log "SQL marcar_hecho_check (tras reaplicar 0050, final)" sql-ra0050-check 'ok MH-clean'
 
 if [ "${#FAILED[@]}" -gt 0 ]; then

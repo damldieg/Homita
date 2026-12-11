@@ -405,3 +405,8 @@ fun PersonInitials(persons: List<Person>?, modifier: Modifier = Modifier, size: 
 
 /** Tocar el avatar o el nombre de una persona filtra la pantalla a lo suyo (U4). Lo pone DashboardContent. */
 val LocalPersonTap = staticCompositionLocalOf<(Person) -> Unit> { {} }
+
+/** Pantalla del hogar sin nada elegido: dónde se eligen sus calendarios y listas (Homita, en el móvil). */
+internal const val CHOOSE_IN_APP = "Elígelos en Homita: Hogar → Pantallas"
+internal const val NO_CALENDARS_TITLE = "Sin calendarios elegidos"
+internal const val NO_TASK_LISTS_TITLE = "Sin listas elegidas"
