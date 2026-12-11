@@ -22,6 +22,28 @@ final class ShoppingModelsTests: XCTestCase {
         XCTAssertTrue(list.items[1].sources.isEmpty)
     }
 
+    func testDecodesOptionalPantryAndExtra() throws {
+        let json = """
+        {"revision":1,"items":[
+          {"id":1,"label":"Queso","quantity":100,"unit":"g","origin":"menu","state":"pending","optional":true,
+           "pantry":false,"extra_qty":null},
+          {"id":2,"label":"Sal","quantity":null,"unit":"ud","origin":"menu","state":"pending","optional":false,
+           "pantry":true},
+          {"id":3,"label":"Limón","quantity":5,"unit":"ud","origin":"menu","state":"pending","extra_qty":2},
+          {"id":4,"label":"Mostaza","quantity":1,"unit":"bote","origin":"menu","state":"pending"}]}
+        """
+        let items = try JSONDecoder().decode(ShoppingList.self, from: Data(json.utf8)).items
+        XCTAssertTrue(items[0].optional)
+        XCTAssertFalse(items[0].pantry)
+        XCTAssertTrue(items[1].pantry)
+        XCTAssertEqual(items[2].extraQty, 2)
+        XCTAssertFalse(items[3].optional)
+        XCTAssertEqual(items[3].quantityText, "1 bote")
+        XCTAssertEqual(ShoppingView.detail(items[0]), "Opcional")
+        XCTAssertEqual(ShoppingView.detail(items[1]), "Despensa: comprobar")
+        XCTAssertNil(ShoppingView.detail(items[3]))
+    }
+
     func testSyncSummaryAndPlanShoppingSync() throws {
         XCTAssertEqual(ShoppingSyncResult(added: 2, updated: 0, removed: 1).summary, "+2 −1")
         XCTAssertTrue(ShoppingSyncResult(added: 0, updated: 0, removed: 0).isEmpty)
