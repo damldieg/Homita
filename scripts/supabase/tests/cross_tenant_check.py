@@ -528,8 +528,8 @@ if xt_on("MCP"):
     check("MCP con un token OAuth manipulado → 401",
           mcp_rpc(f"{head}.{payload}.{sig[:-4]}{'AAAA' if sig[-4:] != 'AAAA' else 'BBBB'}", "tools/list")[0] == 401)
     st, rpc = mcp_rpc(a_oauth, "tools/list")
-    check("MCP: el token OAuth de A lista las 42 herramientas (13 de lectura, 12 de menús y 17 de organizar)",
-          st == 200 and len(rpc["result"]["tools"]) == 42, f"status={st}")
+    check("MCP: el token OAuth de A lista las 45 herramientas (13 de lectura, 15 de menús y compra y 17 de organizar)",
+          st == 200 and len(rpc["result"]["tools"]) == 45, f"status={st}")
     _, err, txt = mcp_call(a_oauth, "ver_hogares")
     check("MCP A ver_hogares: solo su hogar", not err and f'"id":"{home_a}"' in txt and f'"id":"{home_b}"' not in txt, txt[:200])
     _, err, txt = mcp_call(b_oauth, "ver_hogares")
@@ -2869,7 +2869,9 @@ check("XS15 B SELECT directo de shopping_item de A (PostgREST) → 200 y lista v
 xs16 = request(URL, "POST", "/rest/v1/shopping_item", {"home_id": home_a, "label": "XT-Directo"}, b_tok, apikey=ANON)
 check("XS16 B INSERT directo en shopping_item → rechazado (sin privilegio de escritura)",
       xs16[0] in (401, 403), f"obtenido {xs16!r}")
-state = psql(f"select (select count(*) from shopping_item where home_id = {home_a} and origin = 'menu' and state = 'pending') || ' ' || "
+# Desde 0061 quitar una línea del menú la deja pending + cleared (oculta): la limpieza del bloque MCP de
+# arriba deja esas filas, que no son de este plan; se cuentan solo las visibles.
+state = psql(f"select (select count(*) from shopping_item where home_id = {home_a} and origin = 'menu' and state = 'pending' and not cleared) || ' ' || "
              f"(select quantity from shopping_item where id = {xs_manual}) || ' ' || "
              f"(select count(*) from shopping_item where label in ('XT-Robado', 'XT-Directo')) || ' ' || "
              f"(select count(*) from shopping_item where home_id = {home_b})")

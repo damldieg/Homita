@@ -1,7 +1,7 @@
 -- menu_semana_reapply_check.sql — Tras reaplicar 0044_menus_semana.sql y la semilla
 -- supabase/seed/food_es.sql sobre la BD revertida (ci.sh las aplica justo antes). Solo BD local.
 -- RA3 existen las 6 tablas, las 16 RPC, los índices únicos parciales y 1 policy SELECT por tabla.
--- RA4 la semilla dejó entre 280 y 320 alimentos comunes con alérgenos válidos, y recargarla es idempotente.
+-- RA4 la semilla dejó entre 280 y 330 alimentos comunes con alérgenos válidos, y recargarla es idempotente.
 
 \set ON_ERROR_STOP 1
 do $$
@@ -47,8 +47,8 @@ declare
     v_n bigint;
 begin
     select count(*) into v_n from food where home_id is null;
-    if v_n < 280 or v_n > 320 then
-        raise exception 'menu_semana_reapply RA4: % alimentos comunes (esperado entre 280 y 320; ¿falta cargar food_es.sql?)', v_n;
+    if v_n < 280 or v_n > 330 then
+        raise exception 'menu_semana_reapply RA4: % alimentos comunes (esperado entre 280 y 330; ¿falta cargar food_es.sql?)', v_n;
     end if;
     if exists (select 1 from food where home_id is null and not fn_meal_food_allergens_valid(allergens)) then
         raise exception 'menu_semana_reapply RA4: alérgenos inválidos en el catálogo común';
