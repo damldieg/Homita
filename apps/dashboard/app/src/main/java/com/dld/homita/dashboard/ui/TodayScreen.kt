@@ -312,7 +312,11 @@ private fun AgendaCard(state: UiState, lastTouch: Long, modifier: Modifier) {
         CardHeader("Hoy", Icons.Outlined.Event, Palette.Rain, count = remaining)
         if (parts.ongoing.isNotEmpty()) OngoingBlock(parts.ongoing)
         if (todays.isEmpty() && parts.ongoing.isEmpty()) {
-            EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, "Sin eventos hoy", "Día libre en los calendarios", Modifier.weight(1f).fillMaxWidth())
+            if (state.noDisplayCalendars) {
+                EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, NO_CALENDARS_TITLE, CHOOSE_IN_APP, Modifier.weight(1f).fillMaxWidth())
+            } else {
+                EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, "Sin eventos hoy", "Día libre en los calendarios", Modifier.weight(1f).fillMaxWidth())
+            }
         } else if (todays.isNotEmpty()) {
             UpcomingList(todays, now, lastTouch, Modifier.weight(1f, fill = false)) { event ->
                 EventRow(event, now)
@@ -436,7 +440,11 @@ private fun UpcomingDaysCard(state: UiState, lastTouch: Long, modifier: Modifier
     Card(modifier) {
         CardHeader("Próximas dos semanas", Icons.Outlined.Event, Palette.Rain)
         if (events.isEmpty()) {
-            EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, "Nada en las próximas dos semanas", "Sin eventos hasta dentro de 14 días", Modifier.weight(1f).fillMaxWidth())
+            if (state.noDisplayCalendars) {
+                EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, NO_CALENDARS_TITLE, CHOOSE_IN_APP, Modifier.weight(1f).fillMaxWidth())
+            } else {
+                EmptyState(Icons.Outlined.EventAvailable, Palette.Rain, "Nada en las próximas dos semanas", "Sin eventos hasta dentro de 14 días", Modifier.weight(1f).fillMaxWidth())
+            }
             return@Card
         }
         UpcomingList(events, state.now, lastTouch, Modifier.weight(1f)) { event ->

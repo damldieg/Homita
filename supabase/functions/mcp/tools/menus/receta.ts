@@ -1,6 +1,8 @@
 // guardar_receta y crear_alimento. Una receta del MCP lleva pasos e ingredientes enlazados al catálogo de alimentos
 // (sin enlazar el servidor no puede comprobar alergias ni generar la Compra). Los alimentos que no existen se dan de
-// alta ANTES con `crear_alimento`: aquí nunca se crean a escondidas.
+// alta con `crear_alimento` o, si se pide con `crear_alimentos_faltantes: true`, aquí mismo; en ese caso cada
+// ingrediente nuevo DEBE traer sus `alergenos` (lista vacía = ninguno): un alimento creado sin saberlo daría por buena
+// una receta frente a una alergia.
 import { McpServer, z } from "../../deps.ts";
 import { alimentoPorNombre } from "../../../_shared/homita/alimentos.ts";
 import { idReceta } from "../../../_shared/homita/idempotencia.ts";
@@ -14,64 +16,120 @@ import type { EscrituraCtx } from "../comun.ts";
 const MAX_PASOS = 50;
 const MAX_PASO_CHARS = 500;
 const MAX_INGREDIENTES = 60;
-const UNIDADES = ["g", "kg", "ml", "l", "ud", "cda", "cdta", "pizca"] as const;
+export const UNIDADES = ["g", "kg", "ml", "l", "ud", "cda", "cdta", "pizca"] as const;
 const MAX_ALERGENOS = 14;
 
 const error = (texto: string, extra: Obj = {}): Obj => ({ ok: false, error: texto, ...extra });
 
-/** `guardar_receta`: validación y mapeo (alimento_id -> food_id; texto -> alimento exacto del catálogo) y alta. */
-export const guardarReceta = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> => {
-    const nombre = str(a.nombre, 120);
-    if (nombre === undefined) return error("La receta necesita un nombre.");
-    const pasos = arr(a.pasos).map((p) => str(p, MAX_PASO_CHARS + 1));
-    if (pasos.length === 0) return error("Una receta necesita pasos: añade al menos uno (un texto por paso).");
-    if (pasos.length > MAX_PASOS || pasos.some((p) => p === undefined || p.length > MAX_PASO_CHARS)) {
-        return error(`Los pasos deben ser textos de hasta ${MAX_PASO_CHARS} caracteres, como máximo ${MAX_PASOS}.`);
-    }
-    const crudos = arr(a.ingredientes).map(obj);
+/** Valida y enlaza los ingredientes de entrada (alimento_id o texto exacto del catálogo; con `crearFaltantes`, crea los
+ * que falten con sus alérgenos). Devuelve los ingredientes del api o un error para el modelo. */
+export const prepararIngredientes = async (
+    ctx: EscrituraCtx, crudos: Obj[], crearFaltantes: boolean,
+): Promise<{ ingredientes: Obj[]; creados: Obj[] } | { error: Obj }> => {
     if (crudos.length === 0) {
-        return error("Una receta necesita ingredientes: sin ellos no se puede comprobar contra alergias ni generar la Compra. Pasa `ingredientes` con alimento_id (buscar_alimento) o texto.");
+        return { error: error("Una receta necesita ingredientes: sin ellos no se puede comprobar contra alergias ni generar la Compra. Pasa `ingredientes` con alimento_id (buscar_alimento) o texto.") };
     }
-    if (crudos.length > MAX_INGREDIENTES) return error(`Como máximo ${MAX_INGREDIENTES} ingredientes.`);
-
+    if (crudos.length > MAX_INGREDIENTES) return { error: error(`Como máximo ${MAX_INGREDIENTES} ingredientes.`) };
     const ingredientes: Obj[] = [];
+    const creados: Obj[] = [];
     const faltan: string[] = [];
+    const sinAlergenos: string[] = [];
+    const pendientes: { i: number; c: Obj; texto: string }[] = [];
     for (const [i, c] of crudos.entries()) {
         const donde = `ingrediente ${i + 1}`;
         const texto = str(c.texto, 120);
         const alimentoId = c.alimento_id === undefined || c.alimento_id === null ? undefined : entero(c.alimento_id);
-        if (c.alimento_id !== undefined && c.alimento_id !== null && alimentoId === undefined) return error(`${donde}: alimento_id no válido.`);
-        if (alimentoId === undefined && texto === undefined) return error(`${donde}: pasa alimento_id (de buscar_alimento) o texto.`);
-        if (c.unidad !== undefined && !(UNIDADES as readonly string[]).includes(String(c.unidad))) return error(`${donde}: unidad no válida.`);
+        if (c.alimento_id !== undefined && c.alimento_id !== null && alimentoId === undefined) return { error: error(`${donde}: alimento_id no válido.`) };
+        if (alimentoId === undefined && texto === undefined) return { error: error(`${donde}: pasa alimento_id (de buscar_alimento) o texto.`) };
+        if (c.unidad !== undefined && !(UNIDADES as readonly string[]).includes(String(c.unidad))) return { error: error(`${donde}: unidad no válida.`) };
         if (c.cantidad !== undefined && !(typeof c.cantidad === "number" && Number.isFinite(c.cantidad) && c.cantidad >= 0)) {
-            return error(`${donde}: cantidad no válida.`);
+            return { error: error(`${donde}: cantidad no válida.`) };
         }
         let foodId = alimentoId;
         if (foodId === undefined) {
             const hit = await alimentoPorNombre(ctx.leer, texto as string);
             if (hit === null) {
-                faltan.push(texto as string);
+                if (!crearFaltantes) faltan.push(texto as string);
+                else if (!Array.isArray(c.alergenos)) sinAlergenos.push(texto as string);
+                else pendientes.push({ i: ingredientes.length, c, texto: texto as string });
+                ingredientes.push({});
                 continue;
             }
             foodId = hit.id as number;
         }
-        ingredientes.push({
-            food_id: foodId,
-            ...(texto !== undefined ? { label: texto } : {}),
-            ...(c.cantidad !== undefined ? { quantity: c.cantidad } : {}),
-            ...(c.unidad !== undefined ? { unit: c.unidad } : {}),
-            ...(c.opcional === true ? { optional: true } : {}),
-        });
+        ingredientes.push({ food_id: foodId });
     }
     if (faltan.length > 0) {
-        return error(
-            `Estos ingredientes no están en el catálogo de alimentos: ${faltan.map((f) => `«${f}»`).join(", ")}. Créalos con crear_alimento (o usa un alimento_id de buscar_alimento) y vuelve a guardar la receta.`,
+        return { error: error(
+            `Estos ingredientes no están en el catálogo de alimentos: ${faltan.map((f) => `«${f}»`).join(", ")}. Créalos con crear_alimento (o usa un alimento_id de buscar_alimento), o repite con crear_alimentos_faltantes: true y los alérgenos de cada uno.`,
             { sin_alimento: faltan },
-        );
+        ) };
     }
+    if (sinAlergenos.length > 0) {
+        return { error: error(
+            `Para crear estos alimentos nuevos necesito sus alérgenos (alergenos: [] si no tienen ninguno): ${sinAlergenos.map((f) => `«${f}»`).join(", ")}. No los invento: sin ellos no se pueden comprobar las alergias.`,
+            { sin_alergenos: sinAlergenos },
+        ) };
+    }
+    for (const p of pendientes) {
+        const r = await crearAlimento(ctx, { nombre: p.texto, alergenos: p.c.alergenos, seccion: p.c.seccion, unidad: p.c.unidad });
+        if (r.ok !== true) return { error: error(`No he podido crear el alimento «${p.texto}»: ${String(r.error ?? "error")}`) };
+        creados.push({ nombre: r.nombre, alimento_id: r.alimento_id, creado: r.creado });
+        ingredientes[p.i] = { food_id: r.alimento_id };
+    }
+    return {
+        ingredientes: ingredientes.map((ing, i) => {
+            const c = crudos[i];
+            const texto = str(c.texto, 120);
+            return {
+                ...ing,
+                ...(texto !== undefined ? { label: texto } : {}),
+                ...(c.cantidad !== undefined ? { quantity: c.cantidad } : {}),
+                ...(c.unidad !== undefined ? { unit: c.unidad } : {}),
+                ...(c.opcional === true ? { optional: true } : {}),
+            };
+        }),
+        creados,
+    };
+};
+
+/** Pasos de entrada validados, o un error para el modelo. */
+export const prepararPasos = (crudo: unknown): { pasos: string[] } | { error: Obj } => {
+    const pasos = arr(crudo).map((p) => str(p, MAX_PASO_CHARS + 1));
+    if (pasos.length === 0) return { error: error("Una receta necesita pasos: añade al menos uno (un texto por paso).") };
+    if (pasos.length > MAX_PASOS || pasos.some((p) => p === undefined || p.length > MAX_PASO_CHARS)) {
+        return { error: error(`Los pasos deben ser textos de hasta ${MAX_PASO_CHARS} caracteres, como máximo ${MAX_PASOS}.`) };
+    }
+    return { pasos: pasos as string[] };
+};
+
+/** Receta del api en la forma del MCP. */
+export const recetaMcp = (receta: Obj): Obj => ({
+    receta_id: receta.id ?? null,
+    nombre: receta.name ?? null,
+    raciones: receta.servings ?? null,
+    minutos: receta.minutes ?? null,
+    franjas: arr(receta.slots),
+    pasos: arr(receta.steps),
+    ingredientes: arr(receta.ingredients).map(obj).map((i) => ({
+        alimento_id: i.food_id ?? null, texto: i.label ?? null, cantidad: i.quantity ?? null, unidad: i.unit ?? null, opcional: i.optional === true,
+    })),
+    alergenos: arr(receta.allergens),
+    precargada: receta.home_id === null,
+    ...(receta.source_recipe_id !== undefined && receta.source_recipe_id !== null ? { copia_de: receta.source_recipe_id } : {}),
+});
+
+/** `guardar_receta`: validación y mapeo (alimento_id -> food_id; texto -> alimento exacto del catálogo) y alta. */
+export const guardarReceta = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> => {
+    const nombre = str(a.nombre, 120);
+    if (nombre === undefined) return error("La receta necesita un nombre.");
+    const pp = prepararPasos(a.pasos);
+    if ("error" in pp) return pp.error;
+    const pi = await prepararIngredientes(ctx, arr(a.ingredientes).map(obj), a.crear_alimentos_faltantes === true);
+    if ("error" in pi) return pi.error;
     const franjas = arr(a.franjas).filter((f): f is string => typeof f === "string" && (FRANJAS as readonly string[]).includes(f));
     const cuerpo: Obj = {
-        name: nombre, servings: entero(a.raciones) ?? 4, steps: pasos, ingredients: ingredientes, origin: "kito",
+        name: nombre, servings: entero(a.raciones) ?? 4, steps: pp.pasos, ingredients: pi.ingredientes, origin: "kito",
         ...(entero(a.minutos) !== undefined ? { minutes: entero(a.minutos) } : {}),
         ...(franjas.length > 0 ? { slots: franjas } : {}),
     };
@@ -85,14 +143,14 @@ export const guardarReceta = async (ctx: EscrituraCtx, a: Obj): Promise<Obj> => 
         }
         throw e;
     }
+    const r = recetaMcp(receta);
     return {
         ok: true,
-        receta_id: receta.id ?? null,
-        nombre: receta.name ?? nombre,
-        ingredientes: arr(receta.ingredients).map(obj).map((i) => ({
-            alimento_id: i.food_id ?? null, texto: i.label ?? null, cantidad: i.quantity ?? null, unidad: i.unit ?? null, opcional: i.optional === true,
-        })),
-        alergenos: arr(receta.allergens),
+        receta_id: r.receta_id,
+        nombre: r.nombre ?? nombre,
+        ingredientes: r.ingredientes,
+        alergenos: r.alergenos,
+        ...(pi.creados.length > 0 ? { alimentos_creados: pi.creados } : {}),
         nota: "Guardar la misma receta otra vez no la duplica.",
     };
 };
@@ -129,7 +187,7 @@ export const registrarReceta = (server: McpServer, env: Entorno): void => {
     server.registerTool("guardar_receta", {
         title: "Guardar una receta",
         description:
-            `Guarda una receta nueva en el recetario del hogar. Obligatorios: nombre, pasos (al menos uno) e ingredientes (al menos uno). Cada ingrediente lleva alimento_id (de buscar_alimento) o texto: con texto solo se enlaza si coincide exactamente con un alimento del catálogo; si no existe, devuelve error y debes crearlo antes con crear_alimento. Úsala también para platos de fuera o inventados que quieras poner en el menú: guárdalos aquí ANTES de guardar_borrador, para que la Compra los incluya. Guardar dos veces la misma receta no la duplica. Devuelve receta_id para usarlo en guardar_borrador. ${AVISO_DATOS}`,
+            `Guarda una receta nueva en el recetario del hogar. Obligatorios: nombre, pasos (al menos uno) e ingredientes (al menos uno). Cada ingrediente lleva alimento_id (de buscar_alimento) o texto: con texto solo se enlaza si coincide exactamente con un alimento del catálogo; si no existe, devuelve error y debes crearlo antes con crear_alimento, o pasa crear_alimentos_faltantes: true y, en cada ingrediente nuevo, sus alergenos (lista vacía si no tiene ninguno; no los inventes) y se crean solos. Úsala también para platos de fuera o inventados que quieras poner en el menú: guárdalos aquí ANTES de guardar_borrador, para que la Compra los incluya. Guardar dos veces la misma receta no la duplica. Devuelve receta_id para usarlo en guardar_borrador. ${AVISO_DATOS}`,
         inputSchema: z.object({
             hogar: campoHogar,
             timezone: campoZona,
@@ -144,7 +202,10 @@ export const registrarReceta = (server: McpServer, env: Entorno): void => {
                 cantidad: z.number().nonnegative().optional(),
                 unidad: z.enum(UNIDADES).optional(),
                 opcional: z.boolean().optional(),
+                alergenos: z.array(z.string()).optional().describe("Solo para un alimento nuevo con crear_alimentos_faltantes: sus alérgenos ([] = ninguno)."),
+                seccion: z.string().optional().describe("Solo para un alimento nuevo: sección de la compra."),
             })).describe("Ingredientes. Obligatorio, al menos uno."),
+            crear_alimentos_faltantes: z.boolean().optional().describe("true: crea en el catálogo los ingredientes de texto que no existan (cada uno con sus alergenos)."),
         }),
         annotations: ANOTACIONES_ESCRITURA,
     }, ({ hogar, timezone, ...resto }) => escribirEnHogar(env, { hogar, timezone }, (ctx) => guardarReceta(ctx, resto)));

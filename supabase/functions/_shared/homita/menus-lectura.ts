@@ -92,6 +92,9 @@ export const compactarPerfil = (perfil: Obj, ctx: LecturaCtx): Obj => {
             sobras: p.leftovers ?? null,
             postre: p.dessert ?? null,
             equipamiento: textos(p.equipment, 20),
+            presupuesto_semanal: typeof p.budget_weekly === "number" || typeof p.budget_weekly === "string"
+                ? Number(p.budget_weekly)
+                : null,
         },
         paises,
         ...(paises.length === 0 ? { aviso_paises: AVISO_SIN_PAISES } : {}),

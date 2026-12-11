@@ -2,7 +2,7 @@ import Foundation
 
 /// Lista de recetas del hogar y las comunes precargadas, con búsqueda y filtros (franja, tiempo máximo y
 /// país de las comunes). La usan la pestaña Recetas y el selector de receta de la casilla (que no admite
-/// las comunes: solo se planifican recetas del hogar, `includeCommon = false`).
+/// las comunes con `includeCommon = false`; desde 0059 el menú también las admite y el servidor las copia al hogar).
 @Observable
 public final class RecipesStore {
     /// Lo que devuelve el servidor, sin el filtro de país.

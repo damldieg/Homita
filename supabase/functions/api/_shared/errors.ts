@@ -108,8 +108,13 @@ export const rpcPass = async (res: Response, status = 200): Promise<Response> =>
 // el resto por RPC_STATUS ('Not Allowed' 403, 'Invalid home'/'Home header required'/validación 400)
 export const rpcPassHome = async (res: Response, status = 200): Promise<Response> => {
     if (!res.ok) {
-        const message = ((await res.json().catch(() => null)) as { message?: string } | null)?.message
-            ?? "Internal error";
+        const body = (await res.json().catch(() => null)) as { message?: string; details?: unknown } | null;
+        const message = body?.message ?? "Internal error";
+        // 0059: 'Invalid meal plan' lleva en `detail` el código del caso (p. ej. 'recipe_not_found:2'). Aditivo y solo
+        // para ese mensaje: el resto de errores conserva la forma PHP {error}.
+        if (message === "Invalid meal plan" && typeof body?.details === "string" && /^[a-z_]+(:[0-9]+)?$/.test(body.details)) {
+            return json({ error: message, detail: body.details }, 400);
+        }
         return error(message, message === "Not Found" ? 404 : (RPC_STATUS[message] ?? 500));
     }
     return new Response(await res.text(), { status, headers: { "Content-Type": "application/json" } });

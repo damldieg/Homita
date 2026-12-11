@@ -152,24 +152,28 @@ struct MainTabView: View {
                     }
                 }
             }
+            .kitoClearance(kito != nil)
             .id(homeKey)
             .tabItem { Label("Inicio", systemImage: "house") }
             .tag(0)
             HomeGate(services: services, state: state) {
                 TasksRootView(services: services, outbox: outbox, listRequest: $taskListRequest)
             }
+            .kitoClearance(kito != nil)
             .id(homeKey)
             .tabItem { Label("Tareas", systemImage: "checklist") }
             .tag(1)
             HomeGate(services: services, state: state) {
                 CalendarsRootView(services: services, segment: $calendarSegment)
             }
+            .kitoClearance(kito != nil)
             .id(homeKey)
             .tabItem { Label("Calendario", systemImage: "calendar") }
             .tag(2)
             HomeGate(services: services, state: state) {
                 MealsView(services: services)
             }
+            .kitoClearance(kito != nil)
             .id(homeKey)
             .tabItem { Label("Menú", systemImage: "fork.knife") }
             .tag(3)
@@ -178,6 +182,7 @@ struct MainTabView: View {
                     HogarView(services: services, home: home)
                 }
             }
+            .kitoClearance(kito != nil)
             .id(homeKey)
             .tabItem { Label("Hogar", systemImage: "person.2") }
             .tag(4)
@@ -258,3 +263,16 @@ struct MainTabView: View {
         }
     }
 }
+
+/// Margen inferior para que el botón flotante de Kito (56 pt, a 84 pt del borde) no tape las últimas filas de
+/// listas y formularios: el contenido se puede desplazar por encima de él.
+enum KitoLayout {
+    static let scrollClearance: CGFloat = 76
+}
+
+extension View {
+    func kitoClearance(_ visible: Bool) -> some View {
+        contentMargins(.bottom, visible ? KitoLayout.scrollClearance : 0, for: .scrollContent)
+    }
+}
+

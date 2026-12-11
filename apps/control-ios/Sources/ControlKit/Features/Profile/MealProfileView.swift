@@ -333,11 +333,14 @@ private struct MealOutModes: View {
     }
 }
 
+/// Presupuesto semanal: el teclado decimal no tiene Intro, así que se guarda al salir del campo (o con «OK»
+/// en la barra del teclado), solo si el valor es válido y ha cambiado.
 private struct MealBudgetField: View {
     let value: Double?
     let enabled: Bool
     let onCommit: (Double) -> Void
     @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack {
@@ -350,9 +353,29 @@ private struct MealBudgetField: View {
                 .multilineTextAlignment(.trailing)
                 .frame(width: 100)
                 .disabled(!enabled)
-                .onSubmit { if let v = Double(text.replacingOccurrences(of: ",", with: ".")), v >= 0 { onCommit(v) } }
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityIdentifier("perfil.presupuesto")
         }
-        .onAppear { text = value.map { String(format: "%g", $0) } ?? "" }
+        .onAppear { text = MealBudget.format(value) }
+        .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+        .toolbar {
+            if focused {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("OK") { focused = false }
+                }
+            }
+        }
+    }
+
+    private func commit() {
+        guard let v = MealBudget.parse(text) else {
+            text = MealBudget.format(value)
+            return
+        }
+        if v != value { onCommit(v) }
+        text = MealBudget.format(v)
     }
 }
 
