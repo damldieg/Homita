@@ -272,12 +272,14 @@ end $$;
 do $$
 begin
     if (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'upsert_meal_plan_items') <> 1
-       or to_regprocedure('public.upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text, boolean)') is null then
-        raise exception 'recetas_comunes MX5: upsert_meal_plan_items no tiene una única firma de 7 argumentos';
+       or (to_regprocedure('public.upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text, boolean)') is null
+           and to_regprocedure('public.upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text, boolean, boolean)') is null) then
+        -- 7 argumentos (0059) u 8 con p_keep_accepted (0061)
+        raise exception 'recetas_comunes MX5: upsert_meal_plan_items no tiene una única firma de 7 (u 8) argumentos';
     end if;
-    if has_function_privilege('anon', 'upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text, boolean)', 'execute')
+    if has_function_privilege('anon', (select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'upsert_meal_plan_items'), 'execute')
        or has_function_privilege('anon', 'copy_recipe(bigint)', 'execute')
-       or not has_function_privilege('authenticated', 'upsert_meal_plan_items(date, integer, jsonb, bigint[], uuid, text, boolean)', 'execute')
+       or not has_function_privilege('authenticated', (select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'upsert_meal_plan_items'), 'execute')
        or not has_function_privilege('authenticated', 'copy_recipe(bigint)', 'execute')
        or has_function_privilege('authenticated', 'fn_meal_recipe_for_home(bigint, bigint, bigint)', 'execute')
        or has_function_privilege('anon', 'fn_meal_recipe_for_home(bigint, bigint, bigint)', 'execute') then

@@ -9,7 +9,7 @@ Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
 
 const {
     handleShoppingClearChecked, handleShoppingItemCheck, handleShoppingItemCreate, handleShoppingItemDelete,
-    handleShoppingItemQty, handleShoppingList, handleShoppingPreview, handleShoppingSync,
+    handleShoppingItemQty, handleShoppingList, handleShoppingPreview, handleShoppingRegenerate, handleShoppingSync,
 } = await import("../usecases/shopping.ts");
 const { runWithHome } = await import("../_shared/home.ts");
 
@@ -210,7 +210,8 @@ Deno.test("PATCH /shopping/item/check: estado inválido de la RPC es 400, inexis
 });
 
 Deno.test("PATCH /shopping/item/update valida id y quantity y manda unit solo si viene", async () => {
-    for (const body of [{}, { id: 1 }, { id: 1, quantity: "2" }, { id: 1, quantity: null }, { id: 1, quantity: 2, unit: 5 }, { quantity: 2 }]) {
+    for (const body of [{}, { id: 1 }, { id: 1, quantity: "2" }, { id: 1, quantity: null }, { id: 1, quantity: 2, unit: 5 }, { quantity: 2 },
+        { id: 1, label: 7 }, { id: 1, quantity: 2, label: false }]) {
         await withFetch(ok, async (calls) => {
             const res = await handleShoppingItemQty(req("PATCH", body), "tok");
             assertEquals(res.status, 400);
@@ -223,6 +224,30 @@ Deno.test("PATCH /shopping/item/update valida id y quantity y manda unit solo si
         assertEquals(calls[0].url, `${RPC}update_shopping_item_qty`);
         assertEquals(calls[0].body, { p_item_id: 2, p_quantity: 1.5 });
         assertEquals(calls[1].body, { p_item_id: 2, p_quantity: 300, p_unit: "g" });
+    });
+    // 0061: la etiqueta, sola o con cantidad
+    await withFetch(ok, async (calls) => {
+        await handleShoppingItemQty(req("PATCH", { id: 2, label: "Limones" }), "tok");
+        await handleShoppingItemQty(req("PATCH", { id: 2, quantity: 3, unit: "ud", label: "Limones" }), "tok");
+        assertEquals(calls[0].body, { p_item_id: 2, p_label: "Limones" });
+        assertEquals(calls[1].body, { p_item_id: 2, p_quantity: 3, p_unit: "ud", p_label: "Limones" });
+    });
+});
+
+Deno.test("POST /shopping/regenerate: vista previa por defecto, booleanos validados", async () => {
+    for (const body of [{ dry_run: "no" }, { drop_manual: 1 }]) {
+        await withFetch(ok, async (calls) => {
+            const res = await handleShoppingRegenerate(req("POST", body), "tok");
+            assertEquals(res.status, 400);
+            assertEquals(calls.length, 0);
+        });
+    }
+    await withFetch(ok, async (calls) => {
+        await handleShoppingRegenerate(req("POST", {}), "tok");
+        await handleShoppingRegenerate(req("POST", { dry_run: false, drop_manual: true }), "tok");
+        assertEquals(calls[0].url, `${RPC}regenerate_meal_shopping`);
+        assertEquals(calls[0].body, { p_drop_manual: false, p_dry_run: true });
+        assertEquals(calls[1].body, { p_drop_manual: true, p_dry_run: false });
     });
 });
 
@@ -270,6 +295,7 @@ Deno.test("las rutas /shopping* están registradas en index.ts con auth y home",
     const routes = [
         "GET /shopping", "GET /shopping/preview", "POST /shopping/sync", "POST /shopping/item/create",
         "PATCH /shopping/item/check", "PATCH /shopping/item/update", "DELETE /shopping/item/delete", "DELETE /shopping/checked",
+        "POST /shopping/regenerate",
     ];
     for (const r of routes) {
         assert(src.includes(`"${r}": { auth: true, home: true,`), `falta la ruta ${r}`);

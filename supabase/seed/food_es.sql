@@ -329,5 +329,31 @@ insert into food (home_id, name, section, allergens, default_unit, grams_per_uni
     (null, 'Escarola', 'verdura', array[]::text[], 'ud', 300),
     (null, 'Pimiento amarillo', 'verdura', array[]::text[], 'ud', 180),
     (null, 'Menta', 'verdura', array[]::text[], 'al gusto', null),
-    (null, 'Granada', 'fruta', array[]::text[], 'ud', 250)
+    (null, 'Granada', 'fruta', array[]::text[], 'ud', 250),
+    (null, 'Lacón', 'embutido', array[]::text[], 'g', null),
+    (null, 'Tocino', 'carne', array[]::text[], 'g', null)
 on conflict (name_norm) where home_id is null do nothing;
+
+-- Unidades de compra (0061, compra-menu-arreglos): en la Compra estos alimentos salen en su unidad de compra (1 cabeza
+-- de ajo, 1 manojo, 1 bote…). Solo si 0061 está aplicada (la columna existe); idempotente (no pisa lo ya puesto).
+do $$
+begin
+    if exists (select 1 from information_schema.columns
+               where table_schema = 'public' and table_name = 'food' and column_name = 'purchase_unit') then
+        execute $u$
+            update food f set purchase_unit = v.u, purchase_per = v.per, purchase_of = v.de
+            from (values
+                ('ajo', 'cabeza', 10, 'ud'),
+                ('perejil', 'manojo', 50, 'g'), ('cilantro', 'manojo', 50, 'g'), ('albahaca', 'manojo', 50, 'g'),
+                ('menta', 'manojo', 50, 'g'),
+                ('mostaza', 'bote', 50, 'cdta'), ('mayonesa', 'bote', 50, 'cdta'), ('ketchup', 'bote', 50, 'cdta'),
+                ('salsa de soja', 'bote', 50, 'cdta'), ('salsa barbacoa', 'bote', 50, 'cdta'), ('salsa pesto', 'bote', 30, 'cdta'),
+                ('miel', 'bote', 50, 'cdta'), ('mermelada', 'bote', 50, 'cdta'), ('crema de cacao', 'bote', 50, 'cdta'),
+                ('crema de cacahuete', 'bote', 50, 'cdta'), ('tahini', 'bote', 50, 'cdta'), ('miso', 'bote', 50, 'cdta'),
+                ('cacao en polvo', 'paquete', 50, 'cdta'), ('levadura quimica', 'paquete', 20, 'cdta'),
+                ('semillas de sesamo', 'paquete', 50, 'cdta'), ('semillas de chia', 'paquete', 50, 'cdta')
+            ) as v(n, u, per, de)
+            where f.home_id is null and f.name_norm = v.n and f.purchase_unit is null
+        $u$;
+    end if;
+end $$;

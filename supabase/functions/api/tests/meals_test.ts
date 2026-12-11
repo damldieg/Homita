@@ -455,6 +455,18 @@ Deno.test("PATCH /meal/plan/items: edit_accepted true pasa como p_edit_accepted;
     });
 });
 
+Deno.test("PATCH /meal/plan/items: keep_accepted true pasa como p_keep_accepted; mal formado → 400 sin RPC (0061)", async () => {
+    await withFetch(() => jsonRes(200, { id: 1 }), async (calls) => {
+        await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2, origin: "kito", keep_accepted: true }), "tok");
+        assertEquals((calls[0].body as Record<string, unknown>).p_keep_accepted, true);
+        await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2, keep_accepted: false }), "tok");
+        assertEquals("p_keep_accepted" in (calls[1].body as Record<string, unknown>), false);
+        const res = await handleMealPlanItems(req("PATCH", { week_start: "2030-01-07", expected_revision: 2, keep_accepted: 1 }), "tok");
+        assertEquals(res.status, 400);
+        assertEquals(calls.length, 2);
+    });
+});
+
 Deno.test("PATCH /meal/profile y /meal/profile/member ignoran `timezone` (lo añade el escritor en proceso)", async () => {
     await withFetch(() => jsonRes(200, { success: true }), async (calls) => {
         await handleMealProfileUpdate(req("PATCH", { budget_weekly: 120, timezone: "Europe/Madrid" }), "tok");

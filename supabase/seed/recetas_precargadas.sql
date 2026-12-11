@@ -111,7 +111,7 @@ from nueva cross join (values
     (2, 'Pollo entero'::text, 'Pollo entero'::text, 1::numeric, 'ud'::text),
     (3, 'Chorizo'::text, 'Chorizo'::text, 200::numeric, 'g'::text),
     (4, 'Morcilla'::text, 'Morcilla'::text, 200::numeric, 'g'::text),
-    (5, 'Tocino'::text, null::text, 100::numeric, 'g'::text),
+    (5, 'Tocino'::text, 'Tocino'::text, 100::numeric, 'g'::text),
     (6, 'Zanahorias'::text, 'Zanahoria'::text, 3::numeric, 'ud'::text),
     (7, 'Patatas'::text, 'Patata'::text, 4::numeric, 'ud'::text),
     (8, 'Col'::text, 'Col'::text, 1::numeric, 'ud'::text),
@@ -141,7 +141,7 @@ from nueva cross join (values
     (1, 'Chorizo'::text, 'Chorizo'::text, 200::numeric, 'g'::text),
     (2, 'Morcilla'::text, 'Morcilla'::text, 200::numeric, 'g'::text),
     (3, 'Panceta'::text, 'Panceta'::text, 200::numeric, 'g'::text),
-    (4, 'Lacón'::text, null::text, 300::numeric, 'g'::text),
+    (4, 'Lacón'::text, 'Lacón'::text, 300::numeric, 'g'::text),
     (5, 'Azafrán'::text, 'Azafrán'::text, 1::numeric, 'pizca'::text),
     (6, 'Aceite de oliva'::text, 'Aceite de oliva'::text, 2::numeric, 'cda'::text),
     (7, 'Sal'::text, 'Sal'::text, null::numeric, 'al gusto'::text)

@@ -75,7 +75,8 @@ export const handleMealPlanGet = async (req: Request, token: string): Promise<Re
     return rpcPassHome(await rpc("get_meal_plan", { p_week_start: weekStart }, token));
 };
 
-// PATCH /meal/plan/items {week_start, expected_revision, items?: [...], delete_ids?: [id], client_request_id?, origin?}
+// PATCH /meal/plan/items {week_start, expected_revision, items?: [...], delete_ids?: [id], client_request_id?, origin?,
+// edit_accepted?, keep_accepted?}
 // (0048: client_request_id hace el reintento idempotente; origin 'user' | 'kito', lo valida la RPC; con 'kito' la
 // RPC no edita un plan aceptado ni toca casillas locked. El `state` de cada casilla también lo valida la RPC.)
 export const handleMealPlanItems = async (req: Request, token: string): Promise<Response> => {
@@ -90,8 +91,11 @@ export const handleMealPlanItems = async (req: Request, token: string): Promise<
     if (b.origin !== undefined && b.origin !== null && typeof b.origin !== "string") return errInvalidMealPlan();
     // 0059: edit_accepted (bool) deja que origin 'kito' edite un menú aceptado; solo lo envía el MCP a petición expresa.
     if (b.edit_accepted !== undefined && b.edit_accepted !== null && typeof b.edit_accepted !== "boolean") return errInvalidMealPlan();
+    // 0061: keep_accepted (bool) rellena casillas vacías de un menú aceptado sin devolverlo a borrador (lo valida la RPC).
+    if (b.keep_accepted !== undefined && b.keep_accepted !== null && typeof b.keep_accepted !== "boolean") return errInvalidMealPlan();
     const args: Record<string, unknown> = { p_week_start: b.week_start, p_expected_revision: b.expected_revision };
     if (b.edit_accepted === true) args.p_edit_accepted = true;
+    if (b.keep_accepted === true) args.p_keep_accepted = true;
     if (b.items !== undefined) args.p_items = b.items;
     if (b.delete_ids !== undefined) args.p_delete_ids = b.delete_ids;
     if (clientRequestId !== undefined) args.p_client_request_id = clientRequestId;
